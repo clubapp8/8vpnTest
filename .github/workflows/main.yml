@@ -28,12 +28,6 @@ on:
         description: "ClubWizard tag, branch or full commit hash (pin a commit or tag for release builds)"
         default: "main"
 
-      clubflare_repo:
-        description: "Clubflare core repository"
-        default: "clubapp8/Clubflare"
-      clubflare_ref:
-        description: "Clubflare core branch, tag or full commit hash"
-        default: "main"
 
 permissions:
   contents: write
@@ -46,8 +40,6 @@ env:
   AETHER250_REF: ${{ inputs.aether250_ref || 'v2.5.0' }}
   HEV_REF: 2.19.0
   SINGBOX_REF: ${{ inputs.singbox_ref || 'v1.13.21' }}
-  CLUBFLARE_REPO: ${{ inputs.clubflare_repo || 'clubapp8/Clubflare' }}
-  CLUBFLARE_REF: ${{ inputs.clubflare_ref || 'main' }}
   FXCORE_REPO: ${{ inputs.fxcore_repo || 'clubapp8/ClubWizard' }}
   FXCORE_REF: ${{ inputs.fxcore_ref || 'main' }}
   # The version the ClubWizard core reports (ldflags below). Keep it equal to the constant for
@@ -250,8 +242,8 @@ jobs:
           path: stage/jni
           if-no-files-found: error
 
-  clubflare:
-    name: Clubflare core (${{ matrix.abi }})
+  warpcore:
+    name: WARP core (${{ matrix.abi }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true
@@ -261,44 +253,26 @@ jobs:
           - { abi: armeabi-v7a, goarch: arm,   goarm: "7" }
           - { abi: x86_64,      goarch: amd64, goarm: "" }
     steps:
-      - name: Checkout the Clubflare core source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          repository: ${{ env.CLUBFLARE_REPO }}
-          ref: ${{ env.CLUBFLARE_REF }}
-          path: cf-src
           persist-credentials: false
-
-      # The app uploads its own copy of the Worker (app/src/main/assets/clubflare-worker.js).
-      # Warn (never fail) when it differs from the Worker in the Clubflare source that was just checked out.
-      - name: Checkout (this repo, for the Worker copy)
-        if: matrix.abi == 'arm64-v8a'
-        uses: actions/checkout@v4
-        with:
-          path: app-src
-          persist-credentials: false
-
-      - name: Check the Worker copy in the app
-        if: matrix.abi == 'arm64-v8a'
-        run: |
-          src=$(find cf-src -maxdepth 2 -name worker.js -not -path '*/node_modules/*' | head -n 1)
-          mine=app-src/app/src/main/assets/clubflare-worker.js
-          if [ -z "$src" ]; then
-            echo "::warning::No worker.js found in the Clubflare source, so $mine could not be compared."
-          elif diff -q "$src" "$mine" >/dev/null; then
-            echo "The Worker copy in the app matches $src"
-          else
-            echo "::warning::$mine differs from $src. Update the copy before releasing, or the deployed Worker will not match the core."
-          fi
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: cf-src/go.mod
+          go-version: "1.24"
           cache: false
 
+      # warpcore/ has no go.sum yet: resolve the modules here.
+      - name: Resolve modules
+        working-directory: warpcore
+        run: |
+          go mod tidy
+          go get gvisor.dev/gvisor@go
+          go mod tidy
+
       # A static Linux binary shipped as lib*.so, like Psiphon and the Firefox core.
-      - name: Build libclubflare.so
-        working-directory: cf-src
+      - name: Build libwarpcore.so
+        working-directory: warpcore
         env:
           CGO_ENABLED: "0"
           GOOS: linux
@@ -307,12 +281,12 @@ jobs:
         run: |
           mkdir -p "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
           go build -trimpath -ldflags "-s -w -buildid=" \
-            -o "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}/libclubflare.so" .
+            -o "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}/libwarpcore.so" .
           ls -l "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: clubflare-${{ matrix.abi }}
+          name: warpcore-${{ matrix.abi }}
           path: stage/jni
           if-no-files-found: error
 
@@ -377,7 +351,7 @@ jobs:
 
   apk:
     name: Build APKs
-    needs: [native, fxcore, clubflare, libbox]
+    needs: [native, fxcore, warpcore, libbox]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -389,7 +363,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: "{native,fxcore,clubflare}-*"
+          pattern: "{native,fxcore,warpcore}-*"
           path: app/src/main/jniLibs
           merge-multiple: true
 
@@ -398,7 +372,7 @@ jobs:
           find app/src/main/jniLibs -type f | sort
           missing=0
           for abi in arm64-v8a armeabi-v7a; do
-            for lib in libclubflare.so libfxcore.so; do
+            for lib in libwarpcore.so libfxcore.so; do
               if [ ! -f "app/src/main/jniLibs/$abi/$lib" ]; then
                 echo "::error::app/src/main/jniLibs/$abi/$lib is missing"
                 missing=1

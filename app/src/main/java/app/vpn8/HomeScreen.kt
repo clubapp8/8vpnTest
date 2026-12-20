@@ -107,8 +107,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
     var testing by remember { mutableStateOf(false) }
     val fxHas by Fx.hasAccount.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { Fx.refresh(ctx) }
-    val cfAccounts by CfStore.accounts.collectAsStateWithLifecycle()
-    var cfAdd by rememberSaveable { mutableStateOf(false) }
+    val warpReady by WarpStore.registered.collectAsStateWithLifecycle()
 
     // The result goes into the Ping box of the stats card above; no separate text next to the button.
     fun runPing() {
@@ -132,9 +131,9 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
         if (idle && s.route.usesFirefox && !fxHas) {
             // Firefox VPN needs a Firefox Account: send the person to sign in or create one.
             openFxAccount()
-        } else if (idle && s.route.usesClubflare && cfAccounts.isEmpty()) {
-            // Clubflare needs a Cloudflare account: open the add dialog right here.
-            cfAdd = true
+        } else if (idle && s.route.usesWarp && !warpReady) {
+            // WARP needs a registered device: make it right here, then the next tap connects.
+            scope.launch { WarpStore.register() }
         } else if (idle) {
             val i = if (s.vpnMode) VpnService.prepare(ctx) else null
             if (i != null) vpnLauncher.launch(i) else TunnelService.start(ctx)
@@ -295,12 +294,11 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             FxNoAccountCard(openFxAccount)
         }
 
-        // ---- Clubflare needs a Cloudflare account: say so, with the links and an add button
-        if (s.route.usesClubflare && cfAccounts.isEmpty()) {
+        // ---- WARP needs a registered device: say so, with a button that makes it
+        if (s.route.usesWarp && !warpReady) {
             Spacer(Modifier.height(14.dp))
-            CfNoAccountCard { cfAdd = true }
+            WarpNoIdentityCard()
         }
-        if (cfAdd) CfAddDialog { cfAdd = false }
 
         // ---- Connection setup: mode, core, collapsible options
         Spacer(Modifier.height(14.dp))
@@ -312,7 +310,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                         Family.PSIPHON to stringResource(R.string.core_psiphon),
                         Family.TOR to stringResource(R.string.core_tor),
                         Family.FIREFOX to stringResource(R.string.core_firefox),
-                        Family.CLUBFLARE to stringResource(R.string.core_clubflare)
+                        Family.WARP to stringResource(R.string.core_warp)
                     ),
                     if (!idle && fxPeek) Family.FIREFOX else s.route.family, idle,
                     // While connected only two tabs work: Firefox (shows the account button) and the
@@ -323,7 +321,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                         if (fam == Family.FIREFOX && s.route.family != Family.FIREFOX) fxPeek = !fxPeek
                         else if (fam == s.route.family) fxPeek = false
                     } else if (s.route.family != fam) up {
-                        it.copy(route = when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.CLUBFLARE -> Route.CLUBFLARE })
+                        it.copy(route = when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP })
                     }
                 }
                 val summary = s.activeLabel()
@@ -352,10 +350,9 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                 // (Mozilla is filtered on many networks, so the account is made while another core is on).
                 // It shows when Firefox is the route, or when the person taps the Firefox tab.
                 if (!idle && (s.route.usesFirefox || fxPeek)) FxAccountRow(openFxAccount)
-                if (!idle && s.route.usesClubflare) ActionRow(Ico.LOCK, stringResource(R.string.cf_add_account)) { cfAdd = true }
                 if (panelShown) {
                     Column(Modifier.padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FamilyPanel(s.route.family, s, idle, openFxAccount, openSettings) { cfAdd = true }
+                        FamilyPanel(s.route.family, s, idle, openFxAccount)
                     }
                 }
             }
@@ -398,7 +395,7 @@ private fun Stat(ico: Ico, label: String, value: String, modifier: Modifier = Mo
 }
 
 @Composable
-private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccount: () -> Unit, openSettings: () -> Unit, openCfAdd: () -> Unit) {
+private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccount: () -> Unit) {
     var regionDialog by remember { mutableStateOf(false) }
     when (fam) {
         Family.AETHER -> {
@@ -450,29 +447,7 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             FxServerFields(s, enabled)
             FxAccountRow(openFxAccount)
         }
-        Family.CLUBFLARE -> {
-            val accounts by CfStore.accounts.collectAsStateWithLifecycle()
-            val active by CfStore.active.collectAsStateWithLifecycle()
-            val a = accounts.firstOrNull { it.name == active }
-            Hint(
-                when {
-                    a == null -> stringResource(R.string.cf_err_no_account)
-                    a.host.isEmpty() -> stringResource(R.string.cf_err_not_deployed, a.name)
-                    else -> a.name + " · " + a.host
-                },
-                error = a == null || a.host.isEmpty()
-            )
-            if (a != null && a.cleanIps.isEmpty()) Hint(stringResource(R.string.cf_no_clean_ips), error = true)
-            if (a != null && a.host.isEmpty() && enabled) CfHomeDeploy(a)
-            if (a != null && a.host.isNotEmpty() && a.script.isNotEmpty() && a.uuid.isNotEmpty() && enabled) CfHomeUpdate(a)
-            if (a != null) CfHomeCleanIps(a, enabled)
-            if (accounts.size > 1) {
-                Chips(accounts.map { it.name to it.name }, active.ifEmpty { accounts.first().name }, enabled) { n -> CfStore.setActive(n) }
-            }
-            if (enabled) ActionRow(Ico.LOCK, stringResource(R.string.cf_add_account), onClick = openCfAdd)
-            ActionRow(Ico.SETTINGS, stringResource(R.string.cf_more_settings)) { SettingsJump.section = "clubflare"; openSettings() }
-            Hint(stringResource(R.string.cf_tcp_only))
-        }
+        Family.WARP -> WarpPanel(enabled)
     }
     if (regionDialog) RegionDialog(s.psiphonRegion, onPick = { cc -> up { it.copy(psiphonRegion = cc) }; regionDialog = false }) { regionDialog = false }
 }

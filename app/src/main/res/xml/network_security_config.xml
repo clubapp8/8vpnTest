@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Plain HTTP is allowed to the phone itself only: the Clubflare ECH gateway (CfEch.kt) listens on 127.0.0.1. Everything else stays HTTPS-only. -->
+<!-- Plain HTTP is allowed to the phone itself only: the app's local proxy ports listen on 127.0.0.1. Everything else stays HTTPS-only. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">

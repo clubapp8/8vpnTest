@@ -232,7 +232,7 @@ class TunnelService : VpnService() {
             add(s.socksPort)
             if (s.route.usesPsiphon && s.route != Route.PSIPHON_ONLY) add(PSIPHON_PORT)
             if (s.route.usesTor && s.route != Route.TOR_ONLY) add(TOR_PORT)
-            if (s.httpActive && !s.route.usesFirefox && !s.route.usesClubflare) add(s.httpPort)
+            if (s.httpActive && !s.route.usesFirefox && !s.route.usesWarp) add(s.httpPort)
             if (s.route == Route.AETHER_FIREFOX || (s.route == Route.FIREFOX && s.fxFallback)) add(AETHER_FX_PORT)
         }.distinct()
         val busy = withContext(Dispatchers.IO) { ports.firstOrNull { portOpen(it) } }
@@ -403,7 +403,7 @@ class TunnelService : VpnService() {
     // ------------------------------------------------------------------- core
 
     private suspend fun startCore(s: Settings, port: Int, fresh: Boolean): Boolean {
-        if (s.route == Route.CLUBFLARE) return startClubflare(s, port)
+        if (s.route == Route.WARP) return startWarp(s, port)
         if (s.route == Route.FIREFOX) {
             if (!fxChained) {
                 if (startFirefox(s, port)) return true
@@ -422,36 +422,24 @@ class TunnelService : VpnService() {
         return startAether(s, port, fresh)
     }
 
-    /** Clubflare: the core listens on the app's SOCKS port and is ready once it prints READY. Problems retrying cannot fix go to [fxFatal]. */
-    private suspend fun startClubflare(s: Settings, port: Int): Boolean {
+    /** WARP over MASQUE: the core listens on the app's SOCKS port and is ready once it prints WARPCORE_READY. Problems retrying cannot fix go to [fxFatal]. */
+    private suspend fun startWarp(s: Settings, port: Int): Boolean {
         withContext(Dispatchers.IO) { Leftovers.kill() }
         fxFatal = null
-        val a = CfStore.accounts.value.firstOrNull { it.name == CfStore.active.value }
-        if (a == null) { fxFatal = getString(R.string.cf_err_no_account); return false }
-        if (a.host.isEmpty() || a.uuid.isEmpty()) { fxFatal = getString(R.string.cf_err_not_deployed, a.name); return false }
-        // The core cannot look the Worker name up on Android (its Go resolver gets "connection refused"), so with an empty
-        // clean-IP list the phone's own DNS does it here, before the tunnel is up. IPv4 only, a few addresses.
-        val ips = a.cleanIps.ifEmpty {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    java.net.InetAddress.getAllByName(a.host).filterIsInstance<java.net.Inet4Address>().mapNotNull { it.hostAddress }.take(4)
-                }.getOrDefault(emptyList())
-            }.also { Engine.log(if (it.isEmpty()) "clubflare: no clean IP and the Worker name did not resolve" else "clubflare: no clean IP set, using the Worker's own addresses: ${it.joinToString()}") }
-        }
-        if (ips.isEmpty()) { fxFatal = getString(R.string.cf_err_no_ips); return false }
-        val c = CfCore(this)
+        if (!WarpStore.registered.value) { fxFatal = getString(R.string.warp_err_no_identity); return false }
+        val c = WarpCore(this)
         core = c
         try {
-            withContext(Dispatchers.IO) { c.start(a, ips, port, s.socksBind()) }
+            withContext(Dispatchers.IO) { c.start(port, s.socksBind(), WarpStore.endpoint.value, WarpStore.sni.value) }
         } catch (e: Exception) {
-            Engine.log("Could not start the Clubflare core: ${e.message}")
+            Engine.log("Could not start the WARP core: ${e.message}")
             return false
         }
         val deadline = SystemClock.elapsedRealtime() + 30_000L
         while (currentCoroutineContext().isActive && SystemClock.elapsedRealtime() < deadline) {
             if (!c.alive) return false
             if (c.ready && withContext(Dispatchers.IO) { portOpen(port) }) {
-                Engine.log("Clubflare: ready on port $port")
+                Engine.log("WARP: ready on port $port")
                 return true
             }
             delay(300)
@@ -816,7 +804,7 @@ class TunnelService : VpnService() {
         // so the TUN keeps real resolver addresses and no fake-address mode is needed.
         val useSb = s.tunEngine == "singbox" && SingBox.available
         if (s.tunEngine == "singbox" && !useSb) Engine.log("sing-box library is not in this build, using hev-socks5-tunnel")
-        val remoteDns = !useSb && (s.route.slow || s.route.usesFirefox || s.route.usesClubflare || s.tunEngine == "hev-tcp")
+        val remoteDns = !useSb && (s.route.slow || s.route.usesFirefox || s.route.usesWarp || s.tunEngine == "hev-tcp")
         val v6 = s.ipVersion != "4" && !s.route.slow && !remoteDns
         if (v6) {
             b.addAddress("fc00::1", 128)
@@ -921,8 +909,8 @@ class TunnelService : VpnService() {
     }
 
     /**
-     * IPv4 resolver addresses for the TUN: the user's DNS setting if it has any. Empty: Google DNS on the Firefox and
-     * Clubflare routes (with 1.1.1.1 some apps such as Instagram got the ISP's fake 10.10.34.x answers and timed out),
+     * IPv4 resolver addresses for the TUN: the user's DNS setting if it has any. Empty: Google DNS on the Firefox
+     * routes (with 1.1.1.1 some apps such as Instagram got the ISP's fake 10.10.34.x answers and timed out),
      * Cloudflare on the other routes.
      */
     private fun tunDnsServers(s: Settings): List<String> {
@@ -930,7 +918,7 @@ class TunnelService : VpnService() {
             .map { it.trim().removeSuffix(":53") }
             .filter { it.isNotEmpty() && it.all { c -> c.isDigit() || c == '.' } }
         return custom.ifEmpty {
-            if (s.route.usesFirefox || s.route.usesClubflare) listOf("8.8.8.8", "8.8.4.4") else listOf("1.1.1.1", "1.0.0.1")
+            if (s.route.usesFirefox) listOf("8.8.8.8", "8.8.4.4") else listOf("1.1.1.1", "1.0.0.1")
         }
     }
 

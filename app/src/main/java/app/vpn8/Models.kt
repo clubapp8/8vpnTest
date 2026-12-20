@@ -14,7 +14,7 @@ const val PSIPHON_PORT = 1821
 const val DEFAULT_MAX_TRIES = 3
 const val DEFAULT_RETRY_DELAY_MS = 1000
 
-enum class Family { AETHER, PSIPHON, TOR, FIREFOX, CLUBFLARE }
+enum class Family { AETHER, PSIPHON, TOR, FIREFOX, WARP }
 
 enum class Route(val family: Family) {
     AETHER(Family.AETHER),
@@ -28,12 +28,12 @@ enum class Route(val family: Family) {
     TOR_REVERSE(Family.TOR),
     /** Firefox VPN (Mozilla's servers): its own core, never chained with another one. */
     FIREFOX(Family.FIREFOX),
-    /** Clubflare: SOCKS5 -> a Worker in the person's own Cloudflare account. Its own core, never chained. TCP only. */
-    CLUBFLARE(Family.CLUBFLARE);
+    /** WARP over MASQUE (warpcore): its own core, never chained. TCP only. */
+    WARP(Family.WARP);
 
     val usesPsiphon get() = this == AETHER_PSIPHON || this == PSIPHON_ONLY || this == PSIPHON_REVERSE
     val usesFirefox get() = this == FIREFOX || this == AETHER_FIREFOX
-    val usesClubflare get() = this == CLUBFLARE
+    val usesWarp get() = this == WARP
     val usesTor get() = this == AETHER_TOR || this == TOR_ONLY || this == TOR_REVERSE
     val noWarp get() = this == PSIPHON_ONLY || this == TOR_ONLY
     val reverse get() = this == PSIPHON_REVERSE || this == TOR_REVERSE
@@ -192,7 +192,7 @@ fun Settings.activeLabel(): String = when (route) {
     Route.TOR_REVERSE -> "Tor → MASQUE (HTTP/2)"
     Route.AETHER_FIREFOX -> "${protocol.label} → Firefox · " + fxModeLabel()
     Route.FIREFOX -> "Firefox VPN · " + fxModeLabel()
-    Route.CLUBFLARE -> "Clubflare" + CfStore.active.value.let { if (it.isEmpty()) "" else " · $it" }
+    Route.WARP -> "WARP · MASQUE"
 }
 
 object SettingsStore {

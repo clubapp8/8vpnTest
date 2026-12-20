@@ -36,12 +36,7 @@ Jetpack Compose と Material 3 で作られており、デフォルトはダー�
   - **日別使用量チャート**：アカウントごと（またはすべて合計、7日または30日）。各アカウントの残りデータから算出します。シンプルな Canvas に描画した明るい色の棒グラフです。
   - **データ残量アラート**：アカウントが設定した割合（デフォルトは 90%）を超えたときと、アクティブなアカウントが切り替わったときに通知します。常駐通知にも残りデータが表示されます。
   - **アカウントのバックアップと復元**：デバイス間で移行できます。システムのファイルピッカーで保存し、自分で決めたパスワードでロックされます（AES-256-GCM）。
-- **Clubflare**（9.8 で追加、9.9 で大幅に拡充）：5つ目のコア。ご自身の無料の Cloudflare アカウントにある Worker を経由して通信します（登録： <https://dash.cloudflare.com/sign-up>）。**設定 → Clubflare** でアカウント（名前、Account ID、**API トークンを作成**ボタンで作成した API トークン。必要な権限だけが事前選択されます）を追加し、**デプロイ**を押すと、アプリが Worker をアップロードします。9.9 からは **Worker を更新**（同じアドレスと UUID のまま、毎回新しい Worker を作りません）、削除、以前のバージョンが残した古い Worker の検索と削除、今日のリクエスト使用量（無料枠は 1 日 100,000 件）の確認、workers.dev がブロックされている場合の独自ドメインの接続、Cloudflare のレンジからのクリーン IP スキャン、フラグメントのサイズと間隔の調整、複数の ProxyIP・カバーサイト・別の SNI/ALPN の設定、API がブロックされている場合の ECH 経由の接続ができます。**以前のバージョンでデプロイした場合は、一度「Worker を更新」を押してください**（early data、ポート 53 の DNS over HTTPS、ProxyIP リストが使えるようになります）。更新すると Worker の設定はアプリに保存した値で置き換わるため、Cloudflare ダッシュボードで手入力した ProxyIP リストやカバーサイトは、先にアプリへ入力してください。
-  - **クリーン IP**：アプリが接続する Cloudflare の入口 IP（IPv4、IPv6、`[IPv6]`、任意で `:ポート`）。コアが Worker のアドレスを自分で引けないため、Android では必須です。
-  - **クリーン IP をテスト**ボタン：各 IP 経由で Worker に実際の TLS + WebSocket 接続を行い、応答時間を表示します。*動作する IP のみ残す*で、使えない IP を削除し、速い順に並べます。
-  - **TLS ハンドシェイクの分割**（初期設定はオン）と、Cloudflare 上のサイト向けの任意の **ProxyIP 出口**。
-  - **秘密情報の暗号化**：API トークンと Worker の UUID は AES-256-GCM で保存され、鍵は Android Keystore にあります。旧バージョンで保存されたトークンは初回起動時に暗号化されます。
-  - 通すのは **TCP のみ**（UDP と QUIC は不可）で、SOCKS5 のみ（HTTP プロキシなし）。複数アカウントに対応し、1つが有効になります。
+- **WARP · MASQUE**（Clubflare の代わり）：5つ目のコア `warpcore`（ソースは `warpcore/`）。MASQUE（HTTP/3 上の CONNECT-IP）で Cloudflare WARP に接続する独立した Go 製コアです。ホーム画面で **WARP デバイスを登録** を一度タップすると、端末に保存されます。ゲートウェイ `IP:port` と TLS サーバー名は任意です。**TCP のみ**で SOCKS5 のみ（HTTP プロキシなし）。新しく、実機では未テストです。
 - **2つのモード**：VPN（デバイス全体の通信がトンネルを通ります）またはプロキシのみ（ローカルの SOCKS5 と、オプションの HTTP プロキシ）。VPN / プロキシの切り替えとルートの切り替えは **Settings** にあるため、ホーム画面はすっきりしたままです。
 - **ルートの切り替え**：Aether、Aether → Psiphon、Aether → Tor、Psiphon のみ、Tor のみ、および逆方向のルート（Psiphon → MASQUE、Tor → MASQUE）。
   Aether のプロトコル：MASQUE、WireGuard、WARP-in-MASQUE（Gool）、WARP-in-WARP（Gool classic）、MASQUE-in-MASQUE。Psiphon ではリージョンとモードを選択でき、Tor には **カスタムブリッジ** を含むブリッジのオプションがあります（obfs4 と webtunnel の行を固定サイズのスクロール可能なボックスに入力でき、Telegram ボット @GetBridgesBot からブリッジを取得して貼り付けるボタンもあります）。
@@ -96,7 +91,7 @@ Proxy-only:  apps -> SOCKS5 127.0.0.1:1819 (or HTTP 127.0.0.1:1822) -> Aether / 
 | **Tor** | オニオンルーティングのルート | <https://www.torproject.org> | BSD-3-Clause |
 | **Lyrebird** | Tor のプラガブルトランスポート（obfs4、webtunnel） | <https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird> | BSD-3-Clause |
 | **Firefox VPN core** (clubapp8 の ClubWizard、Mozilla のサーバーを使用) | Firefox VPN ルート | <https://github.com/clubapp8/ClubWizard> | GPL-3.0 |
-| **Clubflare** (clubapp8) | Clubflare ルート：自分の Cloudflare アカウントの Worker への SOCKS5 | <https://github.com/clubapp8/Clubflare> | リポジトリを参照 |
+| **warpcore**（このリポジトリ、`warpcore/`） | WARP · MASQUE ルート：Cloudflare WARP 上の SOCKS5（CONNECT-IP、HTTP/3） | <https://github.com/quic-go/quic-go> | MIT |
 | **hev-socks5-tunnel** | フォールバック用の TUN → SOCKS5 エンジン | <https://github.com/heiher/hev-socks5-tunnel> | MIT |
 
 > 最新のライセンス条件は、各上流リポジトリで確認してください。
@@ -110,6 +105,3 @@ Proxy-only:  apps -> SOCKS5 127.0.0.1:1819 (or HTTP 127.0.0.1:1822) -> Aether / 
 - Psiphon のリージョン一覧は静的なもので、実際に利用できるリージョンは Psiphon のサーバーによって異なります。
 - カスタムの Tor ブリッジは obfs4、webtunnel、プレーンブリッジのみに対応しており、それ以外のトランスポートはスキップされます。
 - プロキシを共有すると、同じホットスポットや Wi-Fi ネットワーク上の誰でもそれを利用できます。ホットスポットには強力なパスワードを設定し、使い終わったら共有をオフにしてください。
-- Clubflare にはご自身の Cloudflare アカウントが必要で、Cloudflare の利用規約に従います。Worker はお客様のアカウントに作成され、アプリからアカウントを削除しても Cloudflare に残ります。API トークンは Worker の管理にのみ使用されます。トークン作成ボタンが求めるのは *Workers Scripts: Edit* と *Account Analytics: Read*（使用量の確認）で、独自ドメインのボタンは、その機能を使う場合に限り *Zone: Read* と *DNS: Edit* を追加します。
-- Clubflare コアは、ワークフローが <https://github.com/clubapp8/Clubflare> からダウンロードしてビルドします（入力 `clubflare_repo` と `clubflare_ref`）。アプリがアップロードする Worker は `app/src/main/assets/clubflare-worker.js` で、そのリポジトリの Worker のコピーです。両者を同期させてください。
-- クリーン IP のテストは、今このネットワークから IP が Worker に届くことを示すだけです。フィルタリング下でトンネルが維持されることは保証できません。

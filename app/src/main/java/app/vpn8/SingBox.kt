@@ -109,7 +109,7 @@ object SingBox {
      * so for Firefox VPN the names are resolved over HTTPS (port 443) instead.
      */
     private fun dnsServer(s: Settings, dns: String): JSONObject {
-        if (!s.route.usesFirefox && !s.route.usesClubflare) {
+        if (!s.route.usesFirefox) {
             return JSONObject().put("type", "tcp").put("tag", "remote").put("server", dns).put("detour", "proxy")
         }
         // Public resolvers that answer DoH on their IP address; anything else falls back to Cloudflare.

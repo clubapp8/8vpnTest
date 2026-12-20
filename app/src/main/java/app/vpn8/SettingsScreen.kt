@@ -49,7 +49,7 @@ import java.io.File
 
 private fun up(f: (Settings) -> Settings) = SettingsStore.update(f)
 
-/** Set before opening Settings to land on one section: it opens and scrolls into view (read once). Used by Home → "More Clubflare settings". */
+/** Set before opening Settings to land on one section: it opens and scrolls into view (read once). */
 object SettingsJump {
     @Volatile var section: String? = null
 }
@@ -72,10 +72,6 @@ fun SettingsScreen(
     // One section open at a time; tap the header again to close it.
     val jump: String = rememberSaveable { (SettingsJump.section ?: "").also { SettingsJump.section = null } }
     var open by rememberSaveable { mutableStateOf<String?>(jump.ifEmpty { null }) }
-    val cfRequester = remember { BringIntoViewRequester() }
-    LaunchedEffect(Unit) {
-        if (jump == "clubflare") { delay(250); cfRequester.bringIntoView() }
-    }
     fun toggle(id: String) { open = if (open == id) null else id }
     val idle = st.phase == Phase.IDLE
 
@@ -259,17 +255,6 @@ fun SettingsScreen(
                 Hint(stringResource(R.string.fx_core_credit))
                 if (!idle) Hint(stringResource(R.string.locked_hint))
                 Hint(stringResource(R.string.fx_http_note))
-            }
-
-            // ---- Clubflare (Cloudflare Worker accounts)
-            val cfActive by CfStore.active.collectAsStateWithLifecycle()
-            Box(Modifier.bringIntoViewRequester(cfRequester)) {
-                CollapsibleGroup(
-                    stringResource(R.string.sec_clubflare), open == "clubflare", { toggle("clubflare") },
-                    subtitle = cfActive.ifEmpty { stringResource(R.string.cf_no_account) }
-                ) {
-                    CfSettings()
-                }
             }
 
             // ---- Psiphon

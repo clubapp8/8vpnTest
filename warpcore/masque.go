@@ -21,17 +21,30 @@ import (
 	"github.com/yosida95/uritemplate/v3"
 )
 
+// packetConn is one CONNECT-IP session, whatever carries it (HTTP/3 datagrams or HTTP/2 capsules).
+type packetConn interface {
+	ReadPacket(b []byte) (int, error)
+	WritePacket(b []byte) error
+	Close() error
+}
+
 type session struct {
-	ip   *connectip.Conn
-	qc   quic.Connection
-	udp  *net.UDPConn
+	pc      packetConn
+	closers []func()
 }
 
 func (s *session) Close() {
-	s.ip.Close()
-	s.qc.CloseWithError(0, "")
-	s.udp.Close()
+	s.pc.Close()
+	for _, f := range s.closers {
+		f()
+	}
 }
+
+type h3Conn struct{ c *connectip.Conn }
+
+func (h h3Conn) ReadPacket(b []byte) (int, error) { return h.c.ReadPacket(b) }
+func (h h3Conn) WritePacket(b []byte) error       { _, err := h.c.WritePacket(b); return err }
+func (h h3Conn) Close() error                     { return h.c.Close() }
 
 func clientCert(c *Config) (tls.Certificate, error) {
 	der, err := base64.StdEncoding.DecodeString(c.Identity.PrivateKey)
@@ -85,6 +98,8 @@ func pinServer(pemKey string) func([][]byte, [][]*x509.Certificate) error {
 	}
 }
 
+// dialMasque connects with the transport in c.HTTP. "auto" tries HTTP/3 for a few seconds, then HTTP/2.
+// The context must outlive the session: it also carries the CONNECT stream.
 func dialMasque(ctx context.Context, c *Config) (*session, error) {
 	cert, err := clientCert(c)
 	if err != nil {
@@ -94,12 +109,43 @@ func dialMasque(ctx context.Context, c *Config) (*session, error) {
 	if host == "" {
 		host = net.JoinHostPort(c.Identity.EndpointV4, "443")
 	}
+	switch c.HTTP {
+	case "h2":
+		return dialH2(ctx, c, cert, host, 15*time.Second)
+	case "h3":
+		return dialH3(ctx, c, cert, host, 15*time.Second)
+	}
+	if s, err := dialH3(ctx, c, cert, host, 6*time.Second); err == nil {
+		return s, nil
+	} else if ctx.Err() != nil {
+		return nil, err
+	}
+	return dialH2(ctx, c, cert, host, 15*time.Second)
+}
+
+// attempt gives a dial its own timeout without cancelling the session when the dial succeeds.
+func attempt(parent context.Context, d time.Duration) (context.Context, context.CancelFunc, func()) {
+	ctx, cancel := context.WithCancel(parent)
+	t := time.AfterFunc(d, cancel)
+	return ctx, cancel, func() { t.Stop() }
+}
+
+func dialH3(parent context.Context, c *Config, cert tls.Certificate, host string, timeout time.Duration) (*session, error) {
+	ctx, cancel, stop := attempt(parent, timeout)
+	defer stop()
 	raddr, err := net.ResolveUDPAddr("udp", host)
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 	udp, err := net.ListenUDP("udp", nil)
 	if err != nil {
+		cancel()
+		return nil, err
+	}
+	fail := func(err error) (*session, error) {
+		cancel()
+		udp.Close()
 		return nil, err
 	}
 	tlsConf := &tls.Config{
@@ -116,8 +162,7 @@ func dialMasque(ctx context.Context, c *Config) (*session, error) {
 		InitialPacketSize: 1350,
 	})
 	if err != nil {
-		udp.Close()
-		return nil, err
+		return fail(err)
 	}
 	tr := &http3.Transport{EnableDatagrams: true}
 	cc := tr.NewClientConn(qc)
@@ -125,18 +170,20 @@ func dialMasque(ctx context.Context, c *Config) (*session, error) {
 	case <-cc.ReceivedSettings():
 	case <-ctx.Done():
 		qc.CloseWithError(0, "")
-		udp.Close()
-		return nil, ctx.Err()
+		return fail(ctx.Err())
 	}
 	tmpl := uritemplate.MustNew("https://cloudflareaccess.com")
 	ipc, rsp, err := connectip.Dial(ctx, cc, tmpl)
 	if err != nil {
 		qc.CloseWithError(0, "")
-		udp.Close()
-		return nil, err
+		return fail(err)
 	}
 	if rsp.StatusCode/100 != 2 {
-		return nil, errors.New("connect-ip refused: " + rsp.Status)
+		ipc.Close()
+		qc.CloseWithError(0, "")
+		return fail(errors.New("connect-ip refused: " + rsp.Status))
 	}
-	return &session{ip: ipc, qc: qc, udp: udp}, nil
+	return &session{pc: h3Conn{ipc}, closers: []func(){
+		func() { qc.CloseWithError(0, "") }, func() { udp.Close() }, cancel,
+	}}, nil
 }

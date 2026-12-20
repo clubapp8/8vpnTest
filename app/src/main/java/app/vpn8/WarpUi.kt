@@ -39,7 +39,11 @@ fun WarpPanel(enabled: Boolean) {
     val registered by WarpStore.registered.collectAsState()
     val endpoint by WarpStore.endpoint.collectAsState()
     val sni by WarpStore.sni.collectAsState()
+    val transport by WarpStore.transport.collectAsState()
     Hint(stringResource(if (registered) R.string.warp_ready else R.string.warp_err_no_identity), error = !registered)
+    Field(stringResource(R.string.transport)) {
+        Chips(listOf("h2" to "HTTP/2 (TCP)", "h3" to "HTTP/3 (QUIC)", "auto" to "Auto"), transport, enabled) { v -> WarpStore.setTransport(v) }
+    }
     TextRow(
         stringResource(R.string.warp_endpoint), endpoint, stringResource(R.string.warp_endpoint_hint),
         isError = !WarpStore.endpointOk(endpoint)

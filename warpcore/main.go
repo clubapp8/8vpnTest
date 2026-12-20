@@ -1,7 +1,7 @@
 // warpcore: standalone Cloudflare WARP / MASQUE core.
 //
 //	warpcore register --out warp.json
-//	warpcore --bind 127.0.0.1:10808 --config warp.json [--endpoint IP:443] [--log-level info]
+//	warpcore --bind 127.0.0.1:10808 --config warp.json [--http h2|h3|auto] [--endpoint IP:443] [--sni NAME]
 package main
 
 import (
@@ -35,6 +35,7 @@ func main() {
 	path := flag.String("config", "warp.json", "config file")
 	endpoint := flag.String("endpoint", "", "override endpoint host:port")
 	sni := flag.String("sni", "", "override TLS SNI")
+	httpv := flag.String("http", "", "h2, h3 or auto (default: from config, else auto)")
 	_ = flag.String("log-level", "info", "log level")
 	flag.Parse()
 
@@ -47,6 +48,9 @@ func main() {
 	}
 	if *sni != "" {
 		cfg.SNI = *sni
+	}
+	if *httpv == "h2" || *httpv == "h3" || *httpv == "auto" {
+		cfg.HTTP = *httpv
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -64,9 +68,7 @@ func main() {
 
 	backoff := time.Second
 	for ctx.Err() == nil {
-		dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		s, err := dialMasque(dctx, cfg)
-		cancel()
+		s, err := dialMasque(ctx, cfg) // the context also carries the session: no cancel on success
 		if err != nil {
 			log.Printf("connect failed: %v (retry in %s)", err, backoff)
 			select {

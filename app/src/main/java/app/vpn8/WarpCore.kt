@@ -29,12 +29,15 @@ object WarpStore {
     val endpoint = MutableStateFlow("")
     /** Optional TLS server name. Empty = the core's default. */
     val sni = MutableStateFlow("")
+    /** "h2" (TCP, the default: QUIC is blocked on many networks), "h3" or "auto" (h3 first, then h2). */
+    val transport = MutableStateFlow("h2")
 
     fun init(ctx: Context) {
         appCtx = ctx.applicationContext
         prefs = appCtx.getSharedPreferences("warp", Context.MODE_PRIVATE)
         endpoint.value = prefs.getString("endpoint", "") ?: ""
         sni.value = prefs.getString("sni", "") ?: ""
+        transport.value = prefs.getString("transport", "h2")?.takeIf { it in setOf("h2", "h3", "auto") } ?: "h2"
         registered.value = file(appCtx).isFile
     }
 
@@ -49,6 +52,11 @@ object WarpStore {
 
     fun setEndpoint(v: String) { endpoint.value = v.trim(); prefs.edit().putString("endpoint", v.trim()).apply() }
     fun setSni(v: String) { sni.value = v.trim(); prefs.edit().putString("sni", v.trim()).apply() }
+
+    fun setTransport(v: String) {
+        if (v !in setOf("h2", "h3", "auto")) return
+        transport.value = v; prefs.edit().putString("transport", v).apply()
+    }
 
     fun binary(ctx: Context) = File(ctx.applicationInfo.nativeLibraryDir, "libwarpcore.so")
 
@@ -119,7 +127,7 @@ class WarpCore(private val ctx: Context) : CoreHandle {
     @Volatile var ready = false
 
     /** Throws when the device is not registered or the binary is missing. */
-    fun start(port: Int = WARP_CORE_PORT, bind: String = "127.0.0.1", endpoint: String = "", sni: String = "") {
+    fun start(port: Int = WARP_CORE_PORT, bind: String = "127.0.0.1", endpoint: String = "", sni: String = "", transport: String = "h2") {
         val cfg = WarpStore.file(ctx)
         require(cfg.isFile) { "WARP device is not registered yet" }
         val bin = WarpStore.binary(ctx)
@@ -127,6 +135,7 @@ class WarpCore(private val ctx: Context) : CoreHandle {
         val args = arrayListOf(bin.path, "--config", cfg.path, "--bind", "$bind:$port")
         if (endpoint.isNotEmpty() && WarpStore.endpointOk(endpoint)) args += listOf("--endpoint", endpoint)
         if (sni.isNotEmpty() && WarpStore.sniOk(sni)) args += listOf("--sni", sni)
+        args += listOf("--http", if (transport in setOf("h2", "h3", "auto")) transport else "h2")
         val pb = ProcessBuilder(args).directory(cfg.parentFile).redirectErrorStream(true)
         WarpStore.environment(pb, ctx, cfg.parentFile!!)
         ready = false

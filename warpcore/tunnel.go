@@ -71,7 +71,7 @@ func (t *Tunnel) pump(ctx context.Context, s *session) error {
 	go func() { // MASQUE -> stack
 		buf := make([]byte, 65535)
 		for {
-			n, err := s.ip.ReadPacket(buf)
+			n, err := s.pc.ReadPacket(buf)
 			if err != nil {
 				errc <- err
 				return
@@ -96,7 +96,7 @@ func (t *Tunnel) pump(ctx context.Context, s *session) error {
 				return
 			}
 			b := pkt.ToView().AsSlice()
-			_, err := s.ip.WritePacket(append([]byte(nil), b...))
+			err := s.pc.WritePacket(append([]byte(nil), b...))
 			pkt.DecRef()
 			if err != nil {
 				errc <- err

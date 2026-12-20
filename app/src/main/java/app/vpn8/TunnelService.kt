@@ -430,7 +430,7 @@ class TunnelService : VpnService() {
         val c = WarpCore(this)
         core = c
         try {
-            withContext(Dispatchers.IO) { c.start(port, s.socksBind(), WarpStore.endpoint.value, WarpStore.sni.value) }
+            withContext(Dispatchers.IO) { c.start(port, s.socksBind(), WarpStore.endpoint.value, WarpStore.sni.value, WarpStore.transport.value) }
         } catch (e: Exception) {
             Engine.log("Could not start the WARP core: ${e.message}")
             return false

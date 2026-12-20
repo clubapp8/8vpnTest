@@ -21,6 +21,7 @@ type Config struct {
 	Identity Identity `json:"identity"`
 	SNI      string   `json:"sni"`      // default consumer-masque.cloudflareclient.com
 	Endpoint string   `json:"endpoint"` // optional override host:port (e.g. a scanned IP)
+	HTTP     string   `json:"http"`     // "h2", "h3" or "auto" (h3 first, then h2). Default auto
 	MTU      int      `json:"mtu"`      // default 1280
 	DNS      string   `json:"dns"`      // resolver used inside the tunnel, default 1.1.1.1:53
 }
@@ -36,6 +37,9 @@ func loadConfig(path string) (*Config, error) {
 	}
 	if c.SNI == "" {
 		c.SNI = "consumer-masque.cloudflareclient.com"
+	}
+	if c.HTTP == "" {
+		c.HTTP = "auto"
 	}
 	if c.MTU == 0 {
 		c.MTU = 1280

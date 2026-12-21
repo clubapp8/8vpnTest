@@ -380,7 +380,17 @@
     <string name="warp_endpoint">گیت‌وی (اختیاری)</string>
     <string name="warp_endpoint_hint">IP:port یا [IPv6]:port. خالی = گیت‌وی که هنگام ثبت داده شد</string>
     <string name="warp_sni">نام سرور TLS (اختیاری)</string>
-    <string name="warp_sni_hint">خالی = پیش‌فرض</string>
+    <string name="warp_sni_hint">خالی = خودکار: فهرستی را امتحان می‌کند و بهترین را به خاطر می‌سپارد. یک نام، یا چند نام با کاما</string>
     <string name="warp_reset">فراموش‌کردن این دستگاه WARP</string>
+    <string name="warp_fingerprint">اثرانگشت TLS (HTTP/2)</string>
+    <string name="warp_ech">رمزگذاری ClientHello ‏(ECH)</string>
+    <string name="warp_ech_hint">ECH از TLS خود Go استفاده می‌کند؛ تا وقتی روشن است اثرانگشت بالا اعمال نمی‌شود.</string>
+    <string name="warp_fragment">تکه‌تکه کردن ClientHello ‏(HTTP/2)</string>
+    <string name="warp_scan">جست‌وجوی گیت‌وی</string>
+    <string name="warp_opener">پیش از دست‌دهی QUIC ‏(HTTP/3)</string>
+    <string name="warp_ip">خانواده‌ی آدرس گیت‌وی</string>
+    <string name="warp_engine">موتور</string>
+    <string name="warp_engine_aether">Aether (مثل ZedSecure)</string>
+    <string name="warp_engine_hint">Aether پیش‌فرض است: دستگاه WARP خودش را ثبت می‌کند و همان تنظیمات MASQUE را که ZedSecure دارد اجرا می‌کند (نام پایه‌ی www.chess.com). هسته‌ی Go یک گزینه‌ی دیگر است و دستگاه جدا می‌خواهد.</string>
     <string name="warp_tcp_only">فقط TCP (بدون UDP و QUIC). فقط SOCKS5، بدون پروکسی HTTP.</string>
 </resources>

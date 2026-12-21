@@ -388,7 +388,17 @@
     <string name="warp_endpoint">Gateway (optional)</string>
     <string name="warp_endpoint_hint">IP:port or [IPv6]:port. Empty = the gateway given at registration</string>
     <string name="warp_sni">TLS server name (optional)</string>
-    <string name="warp_sni_hint">Empty = default</string>
+    <string name="warp_sni_hint">Empty = auto: tests a list and remembers the best. One name, or several separated by commas</string>
     <string name="warp_reset">Forget this WARP device</string>
+    <string name="warp_fingerprint">TLS fingerprint (HTTP/2)</string>
+    <string name="warp_ech">Encrypted ClientHello (ECH)</string>
+    <string name="warp_ech_hint">ECH uses Go\'s TLS, so the fingerprint above is not applied while it is on.</string>
+    <string name="warp_fragment">Fragment the ClientHello (HTTP/2)</string>
+    <string name="warp_scan">Gateway search</string>
+    <string name="warp_opener">Before the QUIC handshake (HTTP/3)</string>
+    <string name="warp_ip">Gateway address family</string>
+    <string name="warp_engine">Engine</string>
+    <string name="warp_engine_aether">Aether (same as ZedSecure)</string>
+    <string name="warp_engine_hint">Aether is the default: it registers its own WARP device and runs the same MASQUE settings ZedSecure uses (base name www.chess.com). The Go core is an alternative and needs its own device.</string>
     <string name="warp_tcp_only">TCP only (no UDP or QUIC). SOCKS5 only, no HTTP proxy.</string>
 </resources>

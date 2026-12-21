@@ -403,7 +403,7 @@ class TunnelService : VpnService() {
     // ------------------------------------------------------------------- core
 
     private suspend fun startCore(s: Settings, port: Int, fresh: Boolean): Boolean {
-        if (s.route == Route.WARP) return startWarp(s, port)
+        if (s.route == Route.WARP) return startWarp(s, port, fresh)
         if (s.route == Route.FIREFOX) {
             if (!fxChained) {
                 if (startFirefox(s, port)) return true
@@ -423,7 +423,9 @@ class TunnelService : VpnService() {
     }
 
     /** WARP over MASQUE: the core listens on the app's SOCKS port and is ready once it prints WARPCORE_READY. Problems retrying cannot fix go to [fxFatal]. */
-    private suspend fun startWarp(s: Settings, port: Int): Boolean {
+    private suspend fun startWarp(s: Settings, port: Int, fresh: Boolean): Boolean {
+        // Default: Aether with the settings ZedSecure uses for MASQUE. The standalone Go core is the other choice.
+        if (WarpStore.engine.value != "go") return startAether(WarpAether.settings(s, port), port, fresh)
         withContext(Dispatchers.IO) { Leftovers.kill() }
         fxFatal = null
         if (!WarpStore.registered.value) { fxFatal = getString(R.string.warp_err_no_identity); return false }

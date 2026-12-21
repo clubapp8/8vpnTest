@@ -107,7 +107,9 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
     var testing by remember { mutableStateOf(false) }
     val fxHas by Fx.hasAccount.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { Fx.refresh(ctx) }
-    val warpReady by WarpStore.registered.collectAsStateWithLifecycle()
+    val warpDevice by WarpStore.registered.collectAsStateWithLifecycle()
+    val warpEngine by WarpStore.engine.collectAsStateWithLifecycle()
+    val warpReady = warpDevice || warpEngine != "go" // Aether registers its own device
 
     // The result goes into the Ping box of the stats card above; no separate text next to the button.
     fun runPing() {

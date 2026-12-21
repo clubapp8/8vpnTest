@@ -72,32 +72,30 @@ func (h *h2Conn) Close() error {
 	return h.body.Close()
 }
 
-func dialH2(parent context.Context, c *Config, cert tls.Certificate, host string, timeout time.Duration) (*session, error) {
+func dialH2(parent context.Context, c *Config, cert tls.Certificate, o dialOpts, timeout time.Duration) (*session, error) {
+	start := time.Now()
 	ctx, cancel, stop := attempt(parent, timeout)
 	defer stop()
 	d := &net.Dialer{KeepAlive: 30 * time.Second}
-	raw, err := d.DialContext(ctx, "tcp", host)
+	raw, err := d.DialContext(ctx, "tcp", o.ep)
 	if err != nil {
 		cancel()
 		return nil, err
 	}
-	tc := tls.Client(raw, &tls.Config{
-		Certificates:          []tls.Certificate{cert},
-		ServerName:            c.SNI,
-		NextProtos:            []string{"h2"},
-		InsecureSkipVerify:    true, // real check is the pin below
-		VerifyPeerCertificate: pinServer(c.Identity.EndpointPubPEM),
-		MinVersion:            tls.VersionTLS13,
-	})
+	var conn net.Conn = raw
+	if c.Fragment {
+		conn = newFragConn(raw, c)
+	}
 	fail := func(err error) (*session, error) {
 		cancel()
-		tc.Close()
+		raw.Close()
 		return nil, err
 	}
-	if err := tc.HandshakeContext(ctx); err != nil {
+	tc, proto, err := tlsClient(ctx, conn, c, o.sni, cert, o.ech)
+	if err != nil {
 		return fail(err)
 	}
-	if tc.ConnectionState().NegotiatedProtocol != "h2" {
+	if proto != "h2" {
 		return fail(errors.New("server did not negotiate h2"))
 	}
 	cc, err := (&http2.Transport{}).NewClientConn(tc)
@@ -121,8 +119,8 @@ func dialH2(parent context.Context, c *Config, cert tls.Certificate, host string
 	if rsp.StatusCode/100 != 2 {
 		pw.Close()
 		rsp.Body.Close()
-		return fail(errors.New("connect-ip refused: " + rsp.Status))
+		return fail(refusedError{rsp.StatusCode})
 	}
 	h := &h2Conn{br: bufio.NewReaderSize(rsp.Body, 64<<10), body: rsp.Body, pw: pw}
-	return &session{pc: h, closers: []func(){func() { tc.Close() }, cancel}}, nil
+	return &session{pc: h, rtt: time.Since(start), closers: []func(){func() { tc.Close() }, cancel}}, nil
 }

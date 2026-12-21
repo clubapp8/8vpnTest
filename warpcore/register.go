@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const apiBase = "https://api.cloudflareclient.com/v0a4005"
+const apiBase = "https://api.cloudflareclient.com/v0a4471"
 
 func apiDo(method, url, token string, body any) (map[string]any, error) {
 	var rd io.Reader
@@ -25,8 +25,9 @@ func apiDo(method, url, token string, body any) (map[string]any, error) {
 	}
 	req, _ := http.NewRequest(method, url, rd)
 	req.Header.Set("User-Agent", "WARP for Android")
-	req.Header.Set("CF-Client-Version", "a-6.35-4608")
+	req.Header.Set("CF-Client-Version", "a-6.35-4471")
 	req.Header.Set("Content-Type", "application/json; charset=UTF-8")
+	req.Header.Set("Accept", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -65,6 +66,9 @@ func register() (*Config, error) {
 		"tos":           time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 		"model":         "PC",
 		"serial_number": hex.EncodeToString(serial),
+		"os_version":    "",
+		"key_type":      "curve25519", // same first step as the WARP app: WireGuard, then switch to MASQUE
+		"tunnel_type":   "wireguard",
 		"locale":        "en_US",
 	})
 	if err != nil {

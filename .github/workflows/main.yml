@@ -259,16 +259,17 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.26"
           cache: false
 
-      # warpcore/ has no go.sum yet: resolve the modules here.
+      # warpcore/ has no go.sum yet: resolve the modules here (gVisor is pinned in go.mod).
       - name: Resolve modules
         working-directory: warpcore
-        run: |
-          go mod tidy
-          go get gvisor.dev/gvisor@go
-          go mod tidy
+        run: go mod tidy
+
+      - name: Test
+        working-directory: warpcore
+        run: go test -count=1 ./...
 
       # A static Linux binary shipped as lib*.so, like Psiphon and the Firefox core.
       - name: Build libwarpcore.so

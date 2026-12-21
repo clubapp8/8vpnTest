@@ -31,6 +31,20 @@ object WarpStore {
     val sni = MutableStateFlow("")
     /** "h2" (TCP, the default: QUIC is blocked on many networks), "h3" or "auto" (h3 first, then h2). */
     val transport = MutableStateFlow("h2")
+    /** "aether" (default): the WARP tab runs on Aether with ZedSecure's settings. "go": the standalone warpcore. */
+    val engine = MutableStateFlow("aether")
+    /** TLS fingerprint of the HTTP/2 carrier (uTLS): chrome, chrome-120, firefox, safari, ios, edge or go. */
+    val fingerprint = MutableStateFlow("chrome")
+    /** Encrypted ClientHello. The core then uses Go's TLS, so the fingerprint is not applied. */
+    val ech = MutableStateFlow(false)
+    /** Split the HTTP/2 ClientHello into small pieces. */
+    val fragment = MutableStateFlow(false)
+    /** Gateway search: off, turbo, balanced or thorough. */
+    val scan = MutableStateFlow("balanced")
+    /** What goes out before the QUIC handshake: off, stun, noise or quic-v2. */
+    val opener = MutableStateFlow("off")
+    /** Address family of the gateway search: 4, 6 or dual. */
+    val ipVersion = MutableStateFlow("4")
 
     fun init(ctx: Context) {
         appCtx = ctx.applicationContext
@@ -38,13 +52,26 @@ object WarpStore {
         endpoint.value = prefs.getString("endpoint", "") ?: ""
         sni.value = prefs.getString("sni", "") ?: ""
         transport.value = prefs.getString("transport", "h2")?.takeIf { it in setOf("h2", "h3", "auto") } ?: "h2"
+        engine.value = prefs.getString("engine", "aether")?.takeIf { it == "aether" || it == "go" } ?: "aether"
+        fingerprint.value = prefs.getString("fingerprint", "chrome")?.takeIf { it in FINGERPRINTS } ?: "chrome"
+        ech.value = prefs.getBoolean("ech", false)
+        fragment.value = prefs.getBoolean("fragment", false)
+        scan.value = prefs.getString("scan", "balanced")?.takeIf { it in SCANS } ?: "balanced"
+        opener.value = prefs.getString("opener", "off")?.takeIf { it in OPENERS } ?: "off"
+        ipVersion.value = prefs.getString("ip", "4")?.takeIf { it in IPS } ?: "4"
         registered.value = file(appCtx).isFile
     }
+
+    val FINGERPRINTS = setOf("chrome", "chrome-120", "firefox", "semi-python", "safari", "ios", "edge", "go")
+    val SCANS = setOf("off", "turbo", "balanced", "thorough", "verified", "ironclad")
+    val OPENERS = setOf("off", "stun", "noise", "quic-v2")
+    val IPS = setOf("4", "6", "dual")
 
     fun file(ctx: Context): File = File(File(ctx.filesDir, "warp").apply { mkdirs() }, "warp.json")
 
     private val ENDPOINT = Regex("""^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.\-]+):\d{1,5}$""")
-    private val NAME = Regex("""^[A-Za-z0-9.\-]{1,253}$""")
+    /** One name, "auto", "base", or several names separated by commas. */
+    private val NAME = Regex("""^[A-Za-z0-9.\-]{1,253}(\s*,\s*[A-Za-z0-9.\-]{1,253}){0,15}$""")
 
     /** Empty or a valid host:port. */
     fun endpointOk(v: String) = v.isEmpty() || ENDPOINT.matches(v)
@@ -57,6 +84,14 @@ object WarpStore {
         if (v !in setOf("h2", "h3", "auto")) return
         transport.value = v; prefs.edit().putString("transport", v).apply()
     }
+
+    fun setEngine(v: String) { if (v == "aether" || v == "go") { engine.value = v; prefs.edit().putString("engine", v).apply() } }
+    fun setFingerprint(v: String) { if (v in FINGERPRINTS) { fingerprint.value = v; prefs.edit().putString("fingerprint", v).apply() } }
+    fun setEch(v: Boolean) { ech.value = v; prefs.edit().putBoolean("ech", v).apply() }
+    fun setFragment(v: Boolean) { fragment.value = v; prefs.edit().putBoolean("fragment", v).apply() }
+    fun setScan(v: String) { if (v in SCANS) { scan.value = v; prefs.edit().putString("scan", v).apply() } }
+    fun setOpener(v: String) { if (v in OPENERS) { opener.value = v; prefs.edit().putString("opener", v).apply() } }
+    fun setIpVersion(v: String) { if (v in IPS) { ipVersion.value = v; prefs.edit().putString("ip", v).apply() } }
 
     fun binary(ctx: Context) = File(ctx.applicationInfo.nativeLibraryDir, "libwarpcore.so")
 
@@ -136,6 +171,13 @@ class WarpCore(private val ctx: Context) : CoreHandle {
         if (endpoint.isNotEmpty() && WarpStore.endpointOk(endpoint)) args += listOf("--endpoint", endpoint)
         if (sni.isNotEmpty() && WarpStore.sniOk(sni)) args += listOf("--sni", sni)
         args += listOf("--http", if (transport in setOf("h2", "h3", "auto")) transport else "h2")
+        // Options of the core; one it does not need (fragment on h3, say) is ignored there.
+        args += listOf("--fingerprint", WarpStore.fingerprint.value)
+        if (WarpStore.ech.value) args += "--ech"
+        if (WarpStore.fragment.value) args += "--fragment"
+        args += listOf("--scan", WarpStore.scan.value.let { if (it == "verified" || it == "ironclad") "thorough" else it })
+        if (WarpStore.opener.value != "off") args += listOf("--opener", WarpStore.opener.value)
+        if (WarpStore.ipVersion.value != "4") args += listOf("--ip", WarpStore.ipVersion.value)
         val pb = ProcessBuilder(args).directory(cfg.parentFile).redirectErrorStream(true)
         WarpStore.environment(pb, ctx, cfg.parentFile!!)
         ready = false

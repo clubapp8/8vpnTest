@@ -263,9 +263,19 @@ jobs:
           cache: false
 
       # warpcore/ has no go.sum yet: resolve the modules here (gVisor is pinned in go.mod).
+      # sum.golang.org often answers 404 for a fresh gVisor revision, so that one module skips the
+      # checksum database (go.sum still records its hash); the step retries a few times.
       - name: Resolve modules
         working-directory: warpcore
-        run: go mod tidy
+        env:
+          GONOSUMDB: gvisor.dev
+        run: |
+          for i in 1 2 3 4; do
+            go mod tidy && exit 0
+            echo "go mod tidy failed (attempt $i), retrying"
+            sleep $((i * 15))
+          done
+          exit 1
 
       - name: Test
         working-directory: warpcore

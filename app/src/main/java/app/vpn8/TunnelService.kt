@@ -417,6 +417,7 @@ class TunnelService : VpnService() {
             if (s.route.usesPsiphon && s.route != Route.PSIPHON_ONLY) add(PSIPHON_PORT)
             if (s.route.usesTor && s.route != Route.TOR_ONLY) add(TOR_PORT)
             if (s.httpActive && !s.route.usesFirefox && !s.route.usesWarp && !s.route.usesOpenRung && !s.route.usesLantern) add(s.httpPort)
+            if (s.helperActive && s.hvMode != "psiphon") add(AETHER_HV_PORT)
             if (s.route == Route.AETHER_FIREFOX || s.route == Route.AETHER_OPENRUNG || (s.route == Route.FIREFOX && s.fxFallback)) add(AETHER_FX_PORT)
         }.distinct()
         val busy = withContext(Dispatchers.IO) { ports.firstOrNull { portOpen(it) } }
@@ -447,7 +448,7 @@ class TunnelService : VpnService() {
             // Cleared first, so a change made from here on is not lost.
             relocateRequested = false
             val now = SettingsStore.current
-            s = s.copy(psiphonRegion = now.psiphonRegion, fxMode = now.fxMode, fxCountry = now.fxCountry)
+            s = s.copy(psiphonRegion = now.psiphonRegion, hvRegion = now.hvRegion, fxMode = now.fxMode, fxCountry = now.fxCountry)
             Engine.log("Starting core, attempt $attempt of ${s.tries()}" + if (fresh) " (fresh scan)" else "")
 
             if (startCore(s, port, fresh = fresh)) {
@@ -522,13 +523,13 @@ class TunnelService : VpnService() {
                 // followed by a fresh scan instead of reusing it (same rule as the Windows app).
                 if (s.freshAfterDrop) forceFresh = true
                 // The link died after being up. QUIC (h3) is often cut by the network after a few
-                // seconds, so alternate between h3 and h2 on each drop to find one that stays up.
+                // seconds, so fall back to h2. h2 is never switched to h3.
                 if (s.route.family == Family.AETHER && !s.route.noWarp &&
-                    (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM)
+                    s.carrier == "h3" &&
+                    (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM || s.protocol == Protocol.GOOL)
                 ) {
-                    val next = if (s.carrier == "h3") "h2" else "h3"
-                    Engine.log("Link dropped. Trying ${next.uppercase()} on the next attempt")
-                    s = s.copy(carrier = next)
+                    Engine.log("Link dropped. Trying H2 on the next attempt")
+                    s = s.copy(carrier = "h2")
                 }
             } else {
                 val fatal = fxFatal
@@ -648,7 +649,28 @@ class TunnelService : VpnService() {
             return false
         }
         if (s.route == Route.AETHER_FIREFOX) return startChained(s, port, fresh)
+        if (s.helperActive && s.hvMode != "psiphon") return startWithHelper(s, port, fresh)
         return startAether(s, port, fresh)
+    }
+
+    /** OpenRung or Lantern on their own port first; Aether then makes its handshake through it. */
+    private suspend fun startWithHelper(s: Settings, port: Int, fresh: Boolean): Boolean {
+        withContext(Dispatchers.IO) { Leftovers.kill() }
+        fxFatal = null
+        relocateRequested = false
+        val up = if (s.hvMode == "lantern") {
+            if (!LanternCore(this).available) { fxFatal = getString(R.string.lantern_err_missing); return false }
+            // No automatic route switch for a helper.
+            runLantern(AETHER_HV_PORT, LanternCore.savedServer(this), switchWhenUsedUp = false)
+        } else {
+            if (!OpenRungCore(this).available) { fxFatal = getString(R.string.openrung_err_missing); return false }
+            val choice = withContext(Dispatchers.IO) { OpenRungRelays.resolve(this@TunnelService) }
+            runOpenRung(OpenRungCore(this), AETHER_HV_PORT, choice, null)
+        }
+        if (!up) return false
+        val helper = core ?: return false
+        Engine.log("The helper is up, starting Aether with --handshake-via")
+        return startAether(s, port, fresh, helper)
     }
 
     /** WARP over MASQUE: the core listens on the app's SOCKS port and is ready once it prints WARPCORE_READY. Problems retrying cannot fix go to [fxFatal]. */
@@ -695,10 +717,10 @@ class TunnelService : VpnService() {
     }
 
     /** Ready once lancore reports "connected". */
-    private suspend fun runLantern(port: Int, server: String?): Boolean {
+    private suspend fun runLantern(port: Int, server: String?, switchWhenUsedUp: Boolean = true): Boolean {
         val c = LanternCore(this)
         core = c
-        c.onUsedUp = {
+        if (switchWhenUsedUp) c.onUsedUp = {
             mainHandler.post {
                 // Only while this core is still the one of a running session.
                 if (core === c && job?.isActive == true) autoSwitch(LanternAutoSwitch.targets(this))
@@ -728,7 +750,7 @@ class TunnelService : VpnService() {
         if (!OpenRungCore(this).available) { fxFatal = getString(R.string.openrung_err_missing); return false }
         val inner = s.copy(
             route = Route.AETHER, socksPort = AETHER_FX_PORT,
-            socksShare = false, httpEnabled = false, httpShare = false
+            socksShare = false, httpEnabled = false, httpShare = false, hvMode = "off"
         )
         if (!startAether(inner, AETHER_FX_PORT, fresh)) return false
         val aether = core ?: return false
@@ -784,24 +806,23 @@ class TunnelService : VpnService() {
     private suspend fun startChained(s: Settings, port: Int, fresh: Boolean): Boolean {
         val inner = s.copy(
             route = Route.AETHER, socksPort = AETHER_FX_PORT,
-            socksShare = false, httpEnabled = false, httpShare = false,
-            // The helper path of the Firefox tab always runs 2.8.8; Aether → Firefox keeps the chosen one.
-            aetherVersion = if (s.route == Route.FIREFOX) AETHER_V288 else s.aetherVersion
+            socksShare = false, httpEnabled = false, httpShare = false, hvMode = "off"
         )
         if (!startAether(inner, AETHER_FX_PORT, fresh)) return false
         Engine.log("Aether is up, starting Firefox VPN behind it")
         return startFirefox(s, port, upstream = "127.0.0.1:$AETHER_FX_PORT", parent = core)
     }
 
-    private suspend fun startAether(s: Settings, port: Int, fresh: Boolean): Boolean {
+    /** [helper] = a running core that must stay up: it is stopped together with Aether. */
+    private suspend fun startAether(s: Settings, port: Int, fresh: Boolean, helper: CoreHandle? = null): Boolean {
         withContext(Dispatchers.IO) {
-            Leftovers.kill()
+            if (helper == null) Leftovers.kill()
             cleanPsiphonDirs()
         }
         val c = CoreProcess(this)
-        core = c
+        core = if (helper != null) ChainCore(helper, c) else c
         try {
-            c.start(ArgBuilder.build(this, s, fresh, psiSlot), s.aetherLib())
+            c.start(ArgBuilder.build(this, s, fresh, psiSlot))
         } catch (e: Exception) {
             Engine.log("Could not start core: ${e.message}")
             return false
@@ -810,7 +831,7 @@ class TunnelService : VpnService() {
         // as the Windows app: a slow search on a bad network is not a failure.
         val limit = when {
             s.route.usesTor -> 720_000L
-            s.route.usesPsiphon -> 420_000L
+            s.route.usesPsiphon || s.helperActive -> 420_000L
             else -> 300_000L
         }
         val deadline = SystemClock.elapsedRealtime() + limit
@@ -831,7 +852,7 @@ class TunnelService : VpnService() {
             } && (!s.route.usesPsiphon || c.psiphonReady || waited > 60_000) &&
                 // Plain Aether: the port can accept connections before the tunnel is validated, so do
                 // not bring up the VPN (or show Connected) until Aether says it is really ready.
-                (s.route != Route.AETHER || c.socksReady || waited > 90_000)
+                (s.route != Route.AETHER || c.socksReady || waited > (if (s.helperActive) 360_000 else 90_000))
             if (ready && !torOk) {
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastTorProbe >= 3_000) {

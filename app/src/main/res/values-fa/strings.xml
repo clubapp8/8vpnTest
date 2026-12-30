@@ -479,5 +479,7 @@
     <string name="tor_reset_note">پل‌های دستی شما حفظ می‌شوند.</string>
     <string name="reset_done">تنظیمات بازنشانی شد</string>
     <string name="aether_version_line">نسخه: %1$s</string>
-    <string name="aether_pick">نسخه‌ی Aether</string>
+    <string name="helper_title">کمک‌کننده‌ی اتصال</string>
+    <string name="helper_off">خاموش</string>
+    <string name="helper_hint">کمک‌کننده فقط برای دست‌دادن اولیه استفاده می‌شود؛ بعد ترافیک مستقیم می‌رود و خروجی در کشور کمک‌کننده می‌ماند. با HTTP/3 و IPv4 کار می‌کند. آزمایشی است.</string>
 </resources>

@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name" translatable="false">8 VPN</string>
     <string name="core_aether" translatable="false">Aether</string>
-    <string name="aether_v288" translatable="false">Aether 2.8.8</string>
     <string name="aether_v250" translatable="false">Aether 2.5.0</string>
     <string name="core_psiphon" translatable="false">Psiphon</string>
     <string name="core_tor" translatable="false">Tor</string>
@@ -486,7 +485,8 @@
     <string name="warp_settings_reset_note">The registered WARP device is kept.</string>
     <string name="tor_reset_note">Your custom bridge lines are kept.</string>
     <string name="reset_done">Settings reset</string>
-    <string name="core_aether2" translatable="false">Aether 2</string>
     <string name="aether_version_line">Version: %1$s</string>
-    <string name="aether_pick">Aether version</string>
+    <string name="helper_title">Handshake helper</string>
+    <string name="helper_off">Off</string>
+    <string name="helper_hint">The helper is used for the handshake only; traffic then goes direct, and the exit stays in the helper\'s country. Uses HTTP/3 and IPv4. Experimental.</string>
 </resources>

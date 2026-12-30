@@ -7,7 +7,7 @@ An update with Lantern and OpenRung support, a data usage bar and a tidier home 
 - 🏮 **Lantern:** New core with location choice, full tunnel or smart routing, ad blocking and account sign-in.
 - 📊 **Lantern data bar:** See used and total data on the home screen and in Settings.
 - 🌐 **OpenRung:** New core with automatic or manual country and relay choice, also as an exit after Aether.
-- 🧬 **Aether and Aether 2:** Separate tabs, with the core version under each name.
+- 🧬 **Aether 2.5.0:** The only Aether core now, with an optional handshake helper (Psiphon, OpenRung or Lantern).
 - 🔤 **Custom SNI:** Now inside the connection options, right under Protocol.
 - 📡 **One address for everything:** Share SOCKS5 and HTTP on a single address.
 - ♻️ **Reset buttons:** Reset the settings of each section separately.

@@ -141,7 +141,7 @@ fun AboutScreen(back: () -> Unit) {
             AppCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     InfoRow(stringResource(R.string.app_version), BuildConfig.VERSION_NAME)
-                    InfoRow(stringResource(R.string.core_version), "2.8.8")
+                    InfoRow(stringResource(R.string.core_version), "2.5.0")
                     InfoRow(stringResource(R.string.core_version_fx), "1.0.22")
                     InfoRow(stringResource(R.string.tunnel_version), "2.19.0")
                 }

@@ -6,20 +6,14 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      aether_repo:
-        description: "Aether repository (use your own fork if you changed the core)"
-        default: "clubapp8/8_Aether"
-      aether_ref:
-        description: "Aether tag, branch or full commit hash"
-        default: "main"
       singbox_ref:
         description: "sing-box tag (the libbox library is built from it)"
         default: "v1.13.21"
-      aether250_repo:
-        description: "Aether 2.5.0 repository (second core, shown as Aether 2.5.0 in the app)"
+      aether_repo:
+        description: "Aether repository (the app needs the 2.5.0 source)"
         default: "CluvexStudio/Aether"
-      aether250_ref:
-        description: "Aether 2.5.0 tag, branch or full commit hash (must be the 2.5.0 source)"
+      aether_ref:
+        description: "Aether tag, branch or full commit hash (must be the 2.5.0 source)"
         default: "v2.5.0"
       fxcore_repo:
         description: "Firefox VPN core repository (ClubWizard)"
@@ -34,10 +28,8 @@ permissions:
 
 env:
   # Upstream refs. Change them here if you want other versions.
-  AETHER_REPO: ${{ inputs.aether_repo || 'clubapp8/8_Aether' }}
-  AETHER_REF: ${{ inputs.aether_ref || 'main' }}
-  AETHER250_REPO: ${{ inputs.aether250_repo || 'CluvexStudio/Aether' }}
-  AETHER250_REF: ${{ inputs.aether250_ref || 'v2.5.0' }}
+  AETHER_REPO: ${{ inputs.aether_repo || 'CluvexStudio/Aether' }}
+  AETHER_REF: ${{ inputs.aether_ref || 'v2.5.0' }}
   HEV_REF: 2.19.0
   SINGBOX_REF: ${{ inputs.singbox_ref || 'v1.13.21' }}
   FXCORE_REPO: ${{ inputs.fxcore_repo || 'clubapp8/ClubWizard' }}
@@ -67,14 +59,6 @@ jobs:
           repository: ${{ env.AETHER_REPO }}
           ref: ${{ env.AETHER_REF }}
           path: aether-src
-          persist-credentials: false
-
-      - name: Checkout Aether 2.5.0 (second core)
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ env.AETHER250_REPO }}
-          ref: ${{ env.AETHER250_REF }}
-          path: aether-src-250
           persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
@@ -112,29 +96,13 @@ jobs:
         run: |
           under=$(echo "${{ matrix.target }}" | tr '-' '_')
           export "BORING_BSSL_RUST_CPPLIB_${under}=static:-bundle=c++"
+          grep -m1 '^version' Cargo.toml
           cargo ndk -t ${{ matrix.abi }} --platform 26 build --release --features tor
           bin="target/${{ matrix.target }}/release/aether"
           needed=$(readelf -d "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
           echo "aether NEEDED: $needed"
           if grep -qx 'libc++_shared.so' <<<"$needed"; then
             echo "ERROR: aether still needs libc++_shared.so"; exit 1
-          fi
-
-      - name: Build Aether 2.5.0 (Rust, with Tor)
-        working-directory: aether-src-250/aether
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-          ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
-        run: |
-          under=$(echo "${{ matrix.target }}" | tr '-' '_')
-          export "BORING_BSSL_RUST_CPPLIB_${under}=static:-bundle=c++"
-          grep -m1 '^version' Cargo.toml
-          cargo ndk -t ${{ matrix.abi }} --platform 26 build --release --features tor
-          bin="target/${{ matrix.target }}/release/aether"
-          needed=$(readelf -d "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
-          echo "aether 2.5.0 NEEDED: $needed"
-          if grep -qx 'libc++_shared.so' <<<"$needed"; then
-            echo "ERROR: aether 2.5.0 still needs libc++_shared.so"; exit 1
           fi
 
       - name: Build hev-socks5-tunnel (JNI library)
@@ -159,7 +127,6 @@ jobs:
           d="stage/jni/${{ matrix.abi }}"
           mkdir -p "$d"
           cp "aether-src/aether/target/${{ matrix.target }}/release/aether" "$d/libaether.so"
-          cp "aether-src-250/aether/target/${{ matrix.target }}/release/aether" "$d/libaether250.so"
           cp stage/pt/psiphon-tunnel-core "$d/libpsiphon.so"
           cp stage/pt/lyrebird            "$d/liblyrebird.so"
           cp "hev/libs/${{ matrix.abi }}/libhev-socks5-tunnel.so" "$d/libhev-socks5-tunnel.so"

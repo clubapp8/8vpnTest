@@ -87,21 +87,16 @@ private fun fmtRate(b: Long): String = when {
     else -> "$b B/s"
 }
 
-/** Core tabs of the home screen. Aether has one tab per core build; both belong to Family.AETHER. */
-private enum class HomeTab(val family: Family, val aetherVersion: String? = null) {
-    AETHER(Family.AETHER, AETHER_V288), AETHER2(Family.AETHER, AETHER_V250),
-    PSIPHON(Family.PSIPHON), TOR(Family.TOR),
+/** Core tabs of the home screen. */
+private enum class HomeTab(val family: Family) {
+    AETHER(Family.AETHER), PSIPHON(Family.PSIPHON), TOR(Family.TOR),
     FIREFOX(Family.FIREFOX), OPENRUNG(Family.OPENRUNG), LANTERN(Family.LANTERN), WARP(Family.WARP)
 }
 
-/** The Aether versions written under their tab names. */
-private val tabVersions = mapOf(
-    HomeTab.AETHER to "v2.8.8", HomeTab.AETHER2 to "v2.5.0"
-)
+/** The version written under the Aether tab. */
+private val tabVersions = mapOf(HomeTab.AETHER to "v2.5.0")
 
-private fun homeTab(family: Family, s: Settings): HomeTab =
-    if (family == Family.AETHER) (if (s.aetherIs250) HomeTab.AETHER2 else HomeTab.AETHER)
-    else HomeTab.values().first { it.family == family }
+private fun homeTab(family: Family): HomeTab = HomeTab.values().first { it.family == family }
 
 @Composable
 fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: () -> Unit) {
@@ -291,6 +286,14 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             }
         }
 
+        // The helper's location can be changed here while connected; Aether then starts again.
+        if (s.helperActive && !idle) {
+            Spacer(Modifier.height(10.dp))
+            HelperLocation(s, enabled = st.phase != Phase.STOPPING, idle = false, inPanel = false) { mode ->
+                if (mode == "lantern") TunnelService.selectLantern(ctx) else TunnelService.relocate(ctx)
+            }
+        }
+
         if (s.route.usesLantern) {
             Spacer(Modifier.height(10.dp))
             LanternLocationButton(enabled = st.phase != Phase.STOPPING, idle = idle) {
@@ -360,10 +363,10 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
         Spacer(Modifier.height(14.dp))
         AppCard(Modifier.animateContentSize()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Two rows of cores: the four first ones, then the added ones below them.
+                // Two rows of cores: the first ones, then the added ones below them.
                 val selectedFamily = if (!idle && fxPeek) Family.FIREFOX else s.route.family
-                val currentTab = homeTab(s.route.family, s)
-                val selectedTab = homeTab(selectedFamily, s)
+                val currentTab = homeTab(s.route.family)
+                val selectedTab = homeTab(selectedFamily)
                 // While connected only two tabs work: Firefox (shows the account button) and the
                 // tab that is connected right now (leaves the Firefox view again).
                 val stillEnabled = setOf(HomeTab.FIREFOX, currentTab)
@@ -373,18 +376,17 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                         if (tab == HomeTab.FIREFOX && s.route.family != Family.FIREFOX) fxPeek = !fxPeek
                         else if (tab == currentTab) fxPeek = false
                     } else up {
-                        // Moving between Aether and Aether 2 keeps the chosen route (Aether → Tor and so on).
                         val route = if (it.route.family == fam) it.route else when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP; Family.OPENRUNG -> Route.OPENRUNG; Family.LANTERN -> Route.LANTERN }
-                        it.copy(route = route, aetherVersion = tab.aetherVersion ?: it.aetherVersion)
+                        it.copy(route = route)
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Segmented(
                         listOf(
                             HomeTab.AETHER to stringResource(R.string.core_aether),
-                            HomeTab.AETHER2 to stringResource(R.string.core_aether2),
                             HomeTab.PSIPHON to stringResource(R.string.core_psiphon),
-                            HomeTab.TOR to stringResource(R.string.core_tor)
+                            HomeTab.TOR to stringResource(R.string.core_tor),
+                            HomeTab.WARP to stringResource(R.string.core_warp)
                         ),
                         selectedTab, idle, stillEnabled, tabVersions, pickTab
                     )
@@ -392,15 +394,13 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                         listOf(
                             HomeTab.FIREFOX to stringResource(R.string.core_firefox),
                             HomeTab.OPENRUNG to stringResource(R.string.core_openrung),
-                            HomeTab.LANTERN to stringResource(R.string.core_lantern),
-                            HomeTab.WARP to stringResource(R.string.core_warp)
+                            HomeTab.LANTERN to stringResource(R.string.core_lantern)
                         ),
                         selectedTab, idle, stillEnabled, tabVersions, pickTab
                     )
                 }
                 // Collected here so the summary follows a change of the WARP choices at once.
-                val warpAether by WarpStore.aetherVersion.collectAsStateWithLifecycle()
-                val summary = s.activeLabel(warpEngine, warpAether)
+                val summary = s.activeLabel(warpEngine)
                 val chevron by animateFloatAsState(if (panelShown) 180f else 0f, label = "chev")
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHigh)
@@ -416,7 +416,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                 }
                 if (!idle) Hint(stringResource(R.string.locked_hint))
                 if (s.route.family == Family.AETHER) {
-                    Hint(stringResource(R.string.aether_version_line, stringResource(if (s.aetherIs250) R.string.aether_v250 else R.string.aether_v288)))
+                    Hint(stringResource(R.string.aether_version_line, stringResource(R.string.aether_v250)))
                 }
                 // Not on plain Aether (Route.AETHER): there the filter has no effect, so the switch is hidden. Same for Aether → OpenRung (the exit is the relay).
                 if (s.route.family == Family.AETHER && s.route != Route.AETHER && !s.route.usesOpenRung) ExitFilterQuick(s, idle)
@@ -495,9 +495,11 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             Field(stringResource(R.string.protocol)) {
                 Chips(Protocol.values().map { it to it.label }, s.protocol, enabled) { v -> up { it.copy(protocol = v) } }
             }
+            // Something that helps with the handshake.
+            if (s.helperPossible) HelperFields(s, enabled)
             // SNI custom, right under Protocol: on = the MASQUE handshake uses the names below (default chatgpt.com).
             if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM) SniCustomQuick(s, enabled)
-            if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM) {
+            if ((s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM || s.protocol == Protocol.GOOL) && !s.helperActive) {
                 Field(stringResource(R.string.transport)) {
                     Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier, enabled) { v -> up { it.copy(carrier = v) } }
                 }
@@ -510,7 +512,6 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
                     s.route, enabled
                 ) { v -> up { it.copy(route = v) } }
             }
-            if (s.route == Route.PSIPHON_REVERSE) AetherVersionField(s.aetherVersion, enabled) { v -> up { it.copy(aetherVersion = v) } }
             RegionButton(s, enabled) { regionDialog = true }
             Field(stringResource(R.string.psiphon_mode)) {
                 Chips(listOf("auto" to "Auto", "cdn" to "CDN"), s.psiphonMode, enabled) { v -> up { it.copy(psiphonMode = v) } }
@@ -523,7 +524,6 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
                     s.route, enabled
                 ) { v -> up { it.copy(route = v) } }
             }
-            if (s.route == Route.TOR_REVERSE) AetherVersionField(s.aetherVersion, enabled) { v -> up { it.copy(aetherVersion = v) } }
             TorBridgePanel(s, enabled)
         }
         Family.FIREFOX -> {
@@ -581,6 +581,44 @@ internal fun LocationPill(cc: String, text: String, enabled: Boolean, onClick: (
         if (cc.length == 2) CountryFlag(cc) else Icon8(Ico.GLOBE, c.onSurfaceVariant, 20.dp)
         Text(text, style = MaterialTheme.typography.bodyMedium)
         Icon8(Ico.CHEVRON, c.onSurfaceVariant, 18.dp, Modifier.rotate(-90f))
+    }
+}
+
+/** --handshake-via of Aether: which helper, and where it is. */
+@Composable
+private fun HelperFields(s: Settings, enabled: Boolean) {
+    Field(stringResource(R.string.helper_title)) {
+        Chips(
+            listOf("off" to stringResource(R.string.helper_off), "psiphon" to "Psiphon", "openrung" to "OpenRung", "lantern" to "Lantern"),
+            s.hvMode, enabled
+        ) { v -> up { it.copy(hvMode = v) } }
+    }
+    if (s.hvMode != "off") {
+        HelperLocation(s, enabled, idle = enabled, inPanel = true) {}
+        Hint(stringResource(R.string.helper_hint))
+    }
+}
+
+/** The location button of the chosen helper. [onChanged] gets the helper's name after a new choice. */
+@Composable
+private fun HelperLocation(s: Settings, enabled: Boolean, idle: Boolean, inPanel: Boolean, onChanged: (String) -> Unit) {
+    when (s.hvMode) {
+        "openrung" -> OpenRungLocationButton(enabled = enabled, inPanel = inPanel) { onChanged("openrung") }
+        "lantern" -> LanternLocationButton(enabled = enabled, idle = idle, inPanel = inPanel) { onChanged("lantern") }
+        "psiphon" -> {
+            var open by remember { mutableStateOf(false) }
+            val name = PsiphonRegions.name(s.hvRegion, s.language)
+            LocationPill(s.hvRegion, "Psiphon · $name", enabled) { open = true }
+            // Psiphon needs a country here, so "automatic" means the default one.
+            if (open) RegionDialog(s.hvRegion, onPick = { picked ->
+                open = false
+                val cc = picked.ifEmpty { Settings().hvRegion }
+                if (cc != s.hvRegion) {
+                    up { it.copy(hvRegion = cc) }
+                    onChanged("psiphon")
+                }
+            }) { open = false }
+        }
     }
 }
 

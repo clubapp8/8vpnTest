@@ -175,10 +175,9 @@ fun SettingsScreen(
             // ---- Core and protocol
             JumpTarget("core", jump) {
                 val warpEngine by WarpStore.engine.collectAsStateWithLifecycle()
-                val warpAether by WarpStore.aetherVersion.collectAsStateWithLifecycle()
                 CollapsibleGroup(
                     stringResource(R.string.sec_core), open == "core", { toggle("core") },
-                    subtitle = s.activeLabel(warpEngine, warpAether)
+                    subtitle = s.activeLabel(warpEngine)
                 ) {
                     Field(stringResource(R.string.protocol)) {
                         Chips(Protocol.values().map { it to it.label }, s.protocol) { v -> up { it.copy(protocol = v) } }

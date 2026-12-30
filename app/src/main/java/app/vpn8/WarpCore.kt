@@ -33,8 +33,6 @@ object WarpStore {
     val transport = MutableStateFlow("h2")
     /** "aether" (default): the WARP tab runs on Aether with ZedSecure's settings. "go": the standalone warpcore. */
     val engine = MutableStateFlow("aether")
-    /** Aether build of the WARP tab (engine "aether"), saved apart from the Home tabs. */
-    val aetherVersion = MutableStateFlow(AETHER_V288)
     /** TLS fingerprint of the HTTP/2 carrier (uTLS): chrome, chrome-120, firefox, safari, ios, edge or go. */
     val fingerprint = MutableStateFlow("chrome")
     /** Encrypted ClientHello. The core then uses Go's TLS, so the fingerprint is not applied. */
@@ -61,7 +59,6 @@ object WarpStore {
         sni.value = prefs.getString("sni", "") ?: ""
         transport.value = prefs.getString("transport", "h2")?.takeIf { it in setOf("h2", "h3", "auto") } ?: "h2"
         engine.value = prefs.getString("engine", "aether")?.takeIf { it == "aether" || it == "go" } ?: "aether"
-        aetherVersion.value = prefs.getString("aetherVersion", AETHER_V288)?.takeIf { it == AETHER_V250 } ?: AETHER_V288
         fingerprint.value = prefs.getString("fingerprint", "chrome")?.takeIf { it in FINGERPRINTS } ?: "chrome"
         ech.value = prefs.getBoolean("ech", false)
         fragment.value = prefs.getBoolean("fragment", false)
@@ -94,10 +91,6 @@ object WarpStore {
     }
 
     fun setEngine(v: String) { if (v == "aether" || v == "go") { engine.value = v; prefs.edit().putString("engine", v).apply() } }
-    fun setAetherVersion(v: String) {
-        if (v != AETHER_V288 && v != AETHER_V250) return
-        aetherVersion.value = v; prefs.edit().putString("aetherVersion", v).apply()
-    }
 
     fun setFingerprint(v: String) { if (v in FINGERPRINTS) { fingerprint.value = v; prefs.edit().putString("fingerprint", v).apply() } }
     fun setEch(v: Boolean) { ech.value = v; prefs.edit().putBoolean("ech", v).apply() }

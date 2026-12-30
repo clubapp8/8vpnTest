@@ -40,7 +40,7 @@ Jetpack Compose と Material 3 で作られており、デフォルトはダー�
 - **Lantern**：サーバーは自動またはロケーション指定、全トンネルまたはスマートルーティング、広告ブロック、Lantern アカウント（メールとパスワード）でのサインインに対応。使用量と総量をバーで表示し、データを使い切ると通知します（別ルートへの自動切り替えは任意）。新機能のため、問題があればご報告ください。x86_64 では利用できません。
 - **OpenRung**：自動接続、または国やリレーを選択できます。カスタムブローカー、IPv4 優先、一覧の更新間隔を設定可能。単独でも Aether の後段（**Aether → OpenRung**）でも動作します。新機能のため、問題があればご報告ください。x86_64 では利用できません。
 - **2つのモード**：VPN（デバイス全体の通信がトンネルを通ります）またはプロキシのみ（ローカルの SOCKS5 と、オプションの HTTP プロキシ）。VPN / プロキシの切り替えとルートの切り替えは **Settings** にあるため、ホーム画面はすっきりしたままです。
-- **ホーム画面のコアタブ**：1段目は Aether、Aether 2、Psiphon、Tor、2段目は Firefox、OpenRung、Lantern、WARP です。コアを切り替えるには一度切断してください。
+- **ホーム画面のコアタブ**：1段目は Aether、Psiphon、Tor、WARP、2段目は Firefox、OpenRung、Lantern です。コアを切り替えるには一度切断してください。
 - **OpenRung と Lantern のロケーション選択**：接続ボタンの下のボタンから、国ごとにまとめられた検索可能な一覧を開きます。初期設定は自動選択です。OpenRung では個別のリレーと最近の選択も表示されます。
 - **ルートの切り替え**：Aether、Aether → Psiphon、Aether → Tor、Psiphon のみ、Tor のみ、および逆方向のルート（Psiphon → MASQUE、Tor → MASQUE）。さらに Aether → Firefox、Aether → OpenRung、そして Firefox、OpenRung、Lantern、WARP の単独利用も可能です。
   Aether のプロトコル：MASQUE、WireGuard、WARP-in-MASQUE（Gool）、WARP-in-WARP（Gool classic）、MASQUE-in-MASQUE。Psiphon ではリージョンとモードを選択でき、Tor には **カスタムブリッジ** を含むブリッジのオプションがあります（obfs4 と webtunnel の行を固定サイズのスクロール可能なボックスに入力でき、Telegram ボット @GetBridgesBot からブリッジを取得して貼り付けるボタンもあります）。

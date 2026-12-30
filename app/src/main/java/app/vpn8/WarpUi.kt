@@ -52,8 +52,6 @@ fun WarpPanel(enabled: Boolean) {
         Chips(listOf("aether" to stringResource(R.string.warp_engine_aether), "go" to "warpcore (Go)"), engine, enabled) { v -> WarpStore.setEngine(v) }
     }
     Hint(stringResource(R.string.warp_engine_hint))
-    val aether by WarpStore.aetherVersion.collectAsState()
-    if (engine == "aether") AetherVersionField(aether, enabled) { v -> WarpStore.setAetherVersion(v) }
     if (engine == "go") Hint(stringResource(if (registered) R.string.warp_ready else R.string.warp_err_no_identity), error = !registered)
     WarpTransportField(transport, enabled)
     TextRow(
@@ -75,8 +73,7 @@ fun WarpPanel(enabled: Boolean) {
     if (ech) Hint(stringResource(R.string.warp_ech_hint))
     SwitchRow(stringResource(R.string.warp_fragment), fragment) { v -> if (enabled) WarpStore.setFragment(v) }
     WarpScanField(scan, engine, enabled)
-    // Aether 2.8.8 has no opener option, so the choice is hidden there.
-    if (engine == "go" || aether == AETHER_V250) Field(stringResource(R.string.warp_opener)) {
+    Field(stringResource(R.string.warp_opener)) {
         Chips(
             if (engine == "go") listOf("off" to "Off", "stun" to "STUN", "noise" to "Noise", "quic-v2" to "QUIC v2")
             else listOf("off" to "Off", "stun" to "STUN", "quic-v2" to "QUIC v2"),
@@ -97,24 +94,11 @@ fun WarpQuickPanel(enabled: Boolean, openAll: () -> Unit) {
     val engine by WarpStore.engine.collectAsState()
     val transport by WarpStore.transport.collectAsState()
     val scan by WarpStore.scan.collectAsState()
-    val aether by WarpStore.aetherVersion.collectAsState()
     // Without a device, the card above (WarpNoIdentityCard) offers to register one.
     if (engine == "go" && registered) Hint(stringResource(R.string.warp_ready))
-    if (engine == "aether") AetherVersionField(aether, enabled) { v -> WarpStore.setAetherVersion(v) }
     WarpTransportField(transport, enabled)
     WarpScanField(scan, engine, enabled)
     ActionRow(Ico.SETTINGS, stringResource(R.string.warp_all_settings), onClick = openAll)
-}
-
-/** The two Aether buttons: used by WARP and by Psiphon → Aether / Tor → Aether. */
-@Composable
-internal fun AetherVersionField(version: String, enabled: Boolean, onPick: (String) -> Unit) {
-    Field(stringResource(R.string.aether_pick)) {
-        Chips(
-            listOf(AETHER_V288 to stringResource(R.string.core_aether), AETHER_V250 to stringResource(R.string.core_aether2)),
-            version, enabled
-        ) { v -> onPick(v) }
-    }
 }
 
 @Composable

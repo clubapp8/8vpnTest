@@ -12,7 +12,7 @@ android {
         applicationId = "app.vpn8"
         minSdk = 26
         targetSdk = 35
-        versionCode = 811
+        versionCode = 108
         versionName = "8.11"
     }
 

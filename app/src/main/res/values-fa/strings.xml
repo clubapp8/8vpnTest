@@ -128,7 +128,7 @@
     <string name="github">گیت‌هاب</string>
     <string name="telegram">کانال تلگرام</string>
     <string name="license_title">لایسنس و اعتبارها</string>
-    <string name="license_text">برنامه 8 VPN نرم‌افزار آزاد و تحت لایسنس GNU AGPL-3.0 است.\n\nبر پایه Aether از CluvexStudio (AGPL-3.0)، hev-socks5-tunnel از heiher (MIT)، هسته Psiphon، ترنسپورت Lyrebird و هسته Firefox VPN (arman-vpn-client از armanlife، GPL-3.0) ساخته شده است.\n\nمسیر OpenRung از پروژه‌ی OpenRung (GPL-3.0-or-later؛ ماژول‌های connectcore و brokerapi که اینجا استفاده می‌شوند MPL-2.0) و مسیر Lantern از هسته‌ی radiance لنترن (GPL-3.0) استفاده می‌کند. برنامه و OpenRung از sing-box ساخت SagerNet (GPL-3.0-or-later) استفاده می‌کنند. از همه‌ی این پروژه‌ها سپاسگزاریم.</string>
+    <string name="license_text">برنامه 8 VPN نرم‌افزار آزاد و تحت لایسنس GNU AGPL-3.0 است.\n\nبر پایه Aether از CluvexStudio (AGPL-3.0)، hev-socks5-tunnel از heiher (MIT)، هسته Psiphon، ترنسپورت Lyrebird و هسته Firefox VPN (arman-vpn-client از armanlife، GPL-3.0) ساخته شده است. از همه‌ی این پروژه‌ها سپاسگزاریم.</string>
 
     <string name="notif_channel">وضعیت VPN</string>
     <string name="endpoint">اندپوینت سفارشی</string>

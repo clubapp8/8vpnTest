@@ -129,7 +129,13 @@ private fun FxLocationButton(s: Settings, enabled: Boolean, onClick: () -> Unit)
 
 /** Country list from Mozilla's server list (the core fetches it); the last list is kept for offline use. */
 @Composable
-fun FxLocationDialog(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+fun FxLocationDialog(
+    current: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+    autoSelected: Boolean = false,
+    onAuto: (() -> Unit)? = null,
+) {
     val ctx = LocalContext.current
     val lang = SettingsStore.current.language
     var q by remember { mutableStateOf("") }
@@ -183,6 +189,9 @@ fun FxLocationDialog(current: String, onPick: (String) -> Unit, onDismiss: () ->
                 if (loading && list.isEmpty()) Hint(stringResource(R.string.fx_loading_locations))
                 if (failed) Hint(stringResource(R.string.fx_locations_failed), error = true)
                 LazyColumn(Modifier.height(320.dp)) {
+                    if (onAuto != null) item {
+                        FxLocationRow("🌐", stringResource(R.string.fx_mode_auto), autoSelected, onAuto)
+                    }
                     items(shown) { loc ->
                         val name = PsiphonRegions.name(loc.code, lang).let { if (it == loc.code) loc.name else it }
                         FxLocationRow(

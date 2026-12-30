@@ -135,7 +135,7 @@
     <string name="github">GitHub</string>
     <string name="telegram">Telegram channel</string>
     <string name="license_title">License and credits</string>
-    <string name="license_text">8 VPN is free software released under the GNU AGPL-3.0.\n\nIt is built on Aether by CluvexStudio (AGPL-3.0), hev-socks5-tunnel by heiher (MIT), Psiphon tunnel core, the Tor pluggable transport Lyrebird and the Firefox VPN core arman-vpn-client by armanlife (GPL-3.0).\n\nThe OpenRung route uses OpenRung (GPL-3.0-or-later; its connectcore and brokerapi modules used here are MPL-2.0). The Lantern route uses Lantern’s radiance core (GPL-3.0). Both the app and OpenRung use sing-box by SagerNet (GPL-3.0-or-later). Thank you to all of these projects.</string>
+    <string name="license_text">8 VPN is free software released under the GNU AGPL-3.0.\n\nIt is built on Aether by CluvexStudio (AGPL-3.0), hev-socks5-tunnel by heiher (MIT), Psiphon tunnel core, the Tor pluggable transport Lyrebird and the Firefox VPN core arman-vpn-client by armanlife (GPL-3.0). Thank you to all of these projects.</string>
 
     <string name="notif_channel">VPN status</string>
     <string name="endpoint">Custom endpoint</string>

@@ -170,7 +170,7 @@ fun AboutScreen(back: () -> Unit) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.license_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.primary)
                     Text(stringResource(R.string.license_text), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-                    Text("github.com/CluvexStudio/Aether\ngithub.com/clubapp8/ClubWizard\ngithub.com/heiher/hev-socks5-tunnel\ngithub.com/openrung/openrung\ngithub.com/getlantern/radiance\ngithub.com/SagerNet/sing-box", fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = c.onSurfaceVariant)
+                    Text("github.com/CluvexStudio/Aether\ngithub.com/clubapp8/ClubWizard\ngithub.com/heiher/hev-socks5-tunnel", fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = c.onSurfaceVariant)
                     Text(stringResource(R.string.fx_credit_text), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                     Text("mozilla.org", fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = c.primary, modifier = Modifier.clickable { uri.openUri(MOZILLA_URL) })
                 }

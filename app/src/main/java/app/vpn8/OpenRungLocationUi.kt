@@ -30,12 +30,18 @@ import kotlinx.coroutines.withContext
 internal fun countryName(cc: String, fallback: String = cc): String =
     if (cc.length == 2) PsiphonRegions.name(cc, SettingsStore.current.language) else fallback
 
-/** The "choose location" button under the connect button, with the full screen it opens. */
+/** Bumped on every new choice, so the button under the connect button and the one in the panel stay the same. */
+private var choiceVersion by mutableStateOf(0)
+
+/**
+ * The "choose location" button, with the full screen it opens. Under the connect button it is a small pill;
+ * with [inPanel] it is a full-width row with a title, like the Psiphon and Firefox rows.
+ */
 @Composable
-fun OpenRungLocationButton(enabled: Boolean, onChanged: () -> Unit) {
+fun OpenRungLocationButton(enabled: Boolean, inPanel: Boolean = false, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
-    var choice by remember { mutableStateOf(OpenRungRelays.choice(ctx)) }
+    val choice = remember(choiceVersion) { OpenRungRelays.choice(ctx) }
     val c = MaterialTheme.colorScheme
     val relay = remember(choice) {
         if (choice.relayId.isEmpty()) null else OpenRungRelays.cached(ctx).firstOrNull { it.id == choice.relayId }
@@ -43,21 +49,23 @@ fun OpenRungLocationButton(enabled: Boolean, onChanged: () -> Unit) {
     val text = if (choice.auto) stringResource(R.string.region_auto)
     else listOfNotNull(countryName(choice.country).ifEmpty { null }, relay?.label).joinToString(" · ")
         .ifEmpty { stringResource(R.string.openrung_relay) }
-    Row(
-        Modifier.alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHigh)
-            .clickable(enabled = enabled) { open = true }.padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (choice.country.length == 2) CountryFlag(choice.country) else Icon8(Ico.GLOBE, c.onSurfaceVariant, 20.dp)
-        Text(text, style = MaterialTheme.typography.bodyMedium)
-        Icon8(Ico.CHEVRON, c.onSurfaceVariant, 18.dp, Modifier.rotate(-90f))
-    }
+    if (inPanel) Field(stringResource(R.string.openrung_location)) {
+        Row(
+            Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHigh)
+                .clickable(enabled = enabled) { open = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (choice.country.length == 2) CountryFlag(choice.country) else Icon8(Ico.GLOBE, c.onSurfaceVariant, 20.dp)
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Icon8(Ico.CHEVRON, c.onSurfaceVariant, 20.dp, Modifier.rotate(-90f))
+        }
+    } else LocationPill(choice.country, text, enabled) { open = true }
     if (open) LocationScreen(choice, onClose = { open = false }) {
         open = false
         if (it != choice) {
             OpenRungRelays.setChoice(ctx, it)
-            choice = it
+            choiceVersion++
             onChanged()
         }
     }

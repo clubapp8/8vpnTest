@@ -257,6 +257,20 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             )
         }
 
+        // The "choose location" button under the connect button: Psiphon and Firefox, like OpenRung below.
+        if (s.route.usesPsiphon) {
+            Spacer(Modifier.height(10.dp))
+            PsiphonLocationPill(s, enabled = st.phase != Phase.STOPPING) {
+                if (!idle) TunnelService.relocate(ctx)
+            }
+        }
+        if (s.route.usesFirefox) {
+            Spacer(Modifier.height(10.dp))
+            FxLocationPill(s, enabled = st.phase != Phase.STOPPING, hasAccount = fxHas, openAccount = openFxAccount) {
+                if (!idle) TunnelService.relocate(ctx)
+            }
+        }
+
         if (s.route.usesOpenRung) {
             Spacer(Modifier.height(10.dp))
             OpenRungLocationButton(enabled = st.phase != Phase.STOPPING) {
@@ -447,8 +461,11 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             // The Psiphon region belongs to the route choice, so it opens right under it.
             if (s.route == Route.AETHER_PSIPHON) RegionButton(s, enabled) { regionDialog = true }
             if (s.route == Route.AETHER_TOR) TorBridgePanel(s, enabled)
-            // OpenRung as the exit: its location button is under the connect button.
-            if (s.route == Route.AETHER_OPENRUNG) Text(stringResource(R.string.openrung_via_aether_hint), style = MaterialTheme.typography.bodySmall)
+            // OpenRung as the exit: its location row opens right under the route, like the Psiphon region.
+            if (s.route == Route.AETHER_OPENRUNG) {
+                OpenRungLocationButton(enabled = enabled, inPanel = true) {}
+                Text(stringResource(R.string.openrung_via_aether_hint), style = MaterialTheme.typography.bodySmall)
+            }
             // Firefox as the exit: the server choice (Auto / Fast / a country) and the account.
             if (s.route == Route.AETHER_FIREFOX) {
                 FxServerFields(s, enabled)
@@ -488,7 +505,11 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             FxServerFields(s, enabled)
             FxAccountRow(openFxAccount)
         }
-        Family.OPENRUNG -> Text(stringResource(R.string.openrung_hint), style = MaterialTheme.typography.bodySmall)
+        Family.OPENRUNG -> {
+            // The panel only opens while disconnected, so there is nothing to reconnect here.
+            OpenRungLocationButton(enabled = enabled, inPanel = true) {}
+            Text(stringResource(R.string.openrung_hint), style = MaterialTheme.typography.bodySmall)
+        }
         Family.LANTERN -> Text(stringResource(R.string.lantern_hint), style = MaterialTheme.typography.bodySmall)
         Family.WARP -> WarpQuickPanel(enabled) {
             SettingsJump.section = "warp"
@@ -496,6 +517,70 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
         }
     }
     if (regionDialog) RegionDialog(s.psiphonRegion, onPick = { cc -> up { it.copy(psiphonRegion = cc) }; regionDialog = false }) { regionDialog = false }
+}
+
+/** The small location button under the connect button (Psiphon, Firefox and OpenRung look the same). */
+@Composable
+internal fun LocationPill(cc: String, text: String, enabled: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier.alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHigh)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (cc.length == 2) CountryFlag(cc) else Icon8(Ico.GLOBE, c.onSurfaceVariant, 20.dp)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+        Icon8(Ico.CHEVRON, c.onSurfaceVariant, 18.dp, Modifier.rotate(-90f))
+    }
+}
+
+@Composable
+private fun PsiphonLocationPill(s: Settings, enabled: Boolean, onChanged: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val cc = s.psiphonRegion
+    val text = if (cc.isBlank()) stringResource(R.string.region_auto) else PsiphonRegions.name(cc, s.language)
+    LocationPill(cc, text, enabled) { open = true }
+    if (open) RegionDialog(cc, onPick = { picked ->
+        open = false
+        if (picked != cc) {
+            up { it.copy(psiphonRegion = picked) }
+            onChanged()
+        }
+    }) { open = false }
+}
+
+/** Without a Firefox Account there is no location list, so the button opens the account screen. */
+@Composable
+private fun FxLocationPill(s: Settings, enabled: Boolean, hasAccount: Boolean, openAccount: () -> Unit, onChanged: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val picked = s.fxMode == "pick" && s.fxCountry.length == 2
+    val text = when {
+        picked -> PsiphonRegions.name(s.fxCountry, s.language)
+        s.fxMode == "fast" -> stringResource(R.string.fx_mode_fast)
+        else -> stringResource(R.string.fx_mode_auto)
+    }
+    LocationPill(if (picked) s.fxCountry else "", text, enabled) { if (hasAccount) open = true else openAccount() }
+    if (open) FxLocationDialog(
+        current = if (picked) s.fxCountry else "",
+        onPick = { cc ->
+            open = false
+            if (!picked || !cc.equals(s.fxCountry, true)) {
+                up { it.copy(fxMode = "pick", fxCountry = cc) }
+                onChanged()
+            }
+        },
+        onDismiss = { open = false },
+        // Back to automatic without the panel, which is locked while connected.
+        autoSelected = s.fxMode == "auto",
+        onAuto = {
+            open = false
+            if (s.fxMode != "auto") {
+                up { it.copy(fxMode = "auto") }
+                onChanged()
+            }
+        }
+    )
 }
 
 /** The "SNI custom" switch of the Home screen, with the name list that opens under it while it is on. */

@@ -309,9 +309,9 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { abi: arm64-v8a,   goarch: arm64, goarm: "" }
-          - { abi: armeabi-v7a, goarch: arm,   goarm: "7" }
-          - { abi: x86_64,      goarch: amd64, goarm: "" }
+          - { abi: arm64-v8a,   goarch: arm64, goarm: "",  clang: aarch64-linux-android23-clang }
+          - { abi: armeabi-v7a, goarch: arm,   goarm: "7", clang: armv7a-linux-androideabi23-clang }
+          - { abi: x86_64,      goarch: amd64, goarm: "",  clang: x86_64-linux-android23-clang }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -338,19 +338,30 @@ jobs:
           go vet github.com/openrung/openrung/connectcore
           go test -count=1 github.com/openrung/openrung/connectcore
 
-      # A static Linux binary shipped as lib*.so, like the WARP core.
+      - name: Install Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28
+
+      # Built for Android, not Linux: a Linux build calls faccessat2 and pidfd when it starts sing-box,
+      # and Android's seccomp filter kills the app's process for that (SIGSYS: bad system call).
       - name: Build libopenrung.so
         working-directory: orcore
         env:
-          CGO_ENABLED: "0"
-          GOOS: linux
-          GOARCH: ${{ matrix.goarch }}
-          GOARM: ${{ matrix.goarm }}
+          NDK: ${{ steps.ndk.outputs.ndk-path }}
+          GOARCH_TARGET: ${{ matrix.goarch }}
+          GOARM_TARGET: ${{ matrix.goarm }}
+          CLANG: ${{ matrix.clang }}
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
-          go build -trimpath -ldflags "-s -w -buildid=" \
-            -o "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}/libopenrung.so" .
-          ls -l "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+          out="$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+          mkdir -p "$out"
+          CGO_ENABLED=1 GOOS=android GOARCH="$GOARCH_TARGET" GOARM="$GOARM_TARGET" \
+            CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG" \
+            go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" \
+            -o "$out/libopenrung.so" .
+          go version -m "$out/libopenrung.so" | grep -q 'GOOS=android' || { echo "ERROR: libopenrung.so is not an Android build"; exit 1; }
+          ls -l "$out"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -543,10 +554,18 @@ jobs:
         run: |
           out="$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
           mkdir -p "$out"
+          # go-libutp is C++, so CXX must be the NDK compiler too (the default is the runner's g++).
+          # libc++ is linked statically because the APK does not ship libc++_shared.so.
+          toolchain="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
           CGO_ENABLED=1 GOOS=android GOARCH="$GOARCH_TARGET" GOARM="$GOARM_TARGET" \
-            CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG" \
-            go build -trimpath -buildvcs=false -tags "$TAGS" -ldflags "-s -w -buildid= -checklinkname=0" \
+            CC="$toolchain/$CLANG" CXX="$toolchain/$CLANG++" \
+            go build -trimpath -buildvcs=false -tags "$TAGS" -ldflags "-s -w -buildid= -checklinkname=0 -extldflags=-static-libstdc++" \
             -o "$out/liblantern.so" .
+          needed=$(readelf -d "$out/liblantern.so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+          echo "liblantern NEEDED: $needed"
+          if grep -qx 'libc++_shared.so' <<<"$needed"; then
+            echo "ERROR: liblantern.so still needs libc++_shared.so"; exit 1
+          fi
           size=$(stat -c %s "$out/liblantern.so")
           zipped=$(gzip -9 -c "$out/liblantern.so" | wc -c)
           echo "liblantern.so (${{ matrix.abi }}): $((size / 1048576)) MiB, compressed: $((zipped / 1048576)) MiB" | tee -a "$GITHUB_STEP_SUMMARY"

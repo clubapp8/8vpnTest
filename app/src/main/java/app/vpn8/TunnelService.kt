@@ -408,6 +408,11 @@ class TunnelService : VpnService() {
             if (everUp) awaitNetwork()
             val fresh = cycle > 0 || forceFresh
             forceFresh = false
+            // A location picked on the Home screen during the session is read again for every attempt.
+            // Cleared first, so a change made from here on is not lost.
+            relocateRequested = false
+            val now = SettingsStore.current
+            s = s.copy(psiphonRegion = now.psiphonRegion, fxMode = now.fxMode, fxCountry = now.fxCountry)
             Engine.log("Starting core, attempt $attempt of ${s.tries()}" + if (fresh) " (fresh scan)" else "")
 
             if (startCore(s, port, fresh = fresh)) {
@@ -592,6 +597,8 @@ class TunnelService : VpnService() {
         if (s.route == Route.FIREFOX) {
             if (!fxChained) {
                 if (startFirefox(s, port)) return true
+                // Cut short by a new location: that says nothing about the direct way.
+                if (relocateRequested) return false
                 // Retrying cannot fix an account problem, and the person may have switched the fallback off.
                 if (fxFatal != null || !s.fxFallback) return false
                 Engine.log("Mozilla could not be reached directly: trying through Aether")
@@ -600,7 +607,7 @@ class TunnelService : VpnService() {
             }
             if (startChained(s, port, fresh)) return true
             // The direct way gets another chance on the next attempt.
-            if (fxFatal == null) fxChained = false
+            if (fxFatal == null && !relocateRequested) fxChained = false
             return false
         }
         if (s.route == Route.AETHER_FIREFOX) return startChained(s, port, fresh)
@@ -775,6 +782,8 @@ class TunnelService : VpnService() {
         var torLogged = false
         while (currentCoroutineContext().isActive && SystemClock.elapsedRealtime() < deadline) {
             if (!c.alive) return false
+            // A new location restarts the attempt. OpenRung reads its choice after Aether is up, so it need not.
+            if (relocateRequested && !SettingsStore.current.route.usesOpenRung) return false
             val waited = SystemClock.elapsedRealtime() - (deadline - limit)
             // Aether opens the Psiphon/Tor port immediately and only starts the SOCKS port once the
             // WARP tunnel is validated, so wait for both, plus Psiphon's own "ready" line.
@@ -830,7 +839,7 @@ class TunnelService : VpnService() {
         // The core gives up a connection attempt by itself after about a minute; allow a little more.
         val deadline = SystemClock.elapsedRealtime() + 150_000L
         while (currentCoroutineContext().isActive && SystemClock.elapsedRealtime() < deadline) {
-            if (!c.alive) return false
+            if (!c.alive || relocateRequested) return false
             if (!c.apiReady) { delay(300); continue }
             val st = withContext(Dispatchers.IO) { c.status() }
             if (st != null) {

@@ -116,6 +116,37 @@ data class Settings(
     val fxAlertPercent: Int = 90,      // alert when an account has used this share of its data (0 = alerts off)
 )
 
+// Section resets (Settings screen): each one puts back only what its own section shows.
+
+fun Settings.resetCore(): Settings {
+    val d = Settings()
+    return copy(
+        protocol = d.protocol, carrier = d.carrier, sniMode = d.sniMode, sniList = d.sniList,
+        scan = d.scan, noize = d.noize, ipVersion = d.ipVersion,
+        quickReconnect = d.quickReconnect, freshAfterDrop = d.freshAfterDrop,
+        maxTries = d.maxTries, retryDelayMs = d.retryDelayMs,
+        pingFails = d.pingFails, pingIntervalSec = d.pingIntervalSec,
+        endpoint = d.endpoint, endpoint2 = d.endpoint2, upstream = d.upstream,
+    )
+}
+
+fun Settings.resetPsiphon(): Settings {
+    val d = Settings()
+    return copy(psiphonRegion = d.psiphonRegion, psiphonMode = d.psiphonMode)
+}
+
+/** The bridge lines the person typed are kept: they can be hard to get again. */
+fun Settings.resetTor(): Settings = copy(torBridges = Settings().torBridges)
+
+/** The account and the usage alert are not part of this section. */
+fun Settings.resetFirefox(): Settings {
+    val d = Settings()
+    return copy(
+        fxMode = d.fxMode, fxCountry = d.fxCountry, fxTransport = d.fxTransport,
+        fxIpVersion = d.fxIpVersion, fxFallback = d.fxFallback, fxPingFails = d.fxPingFails,
+    )
+}
+
 private fun Settings.fxModeLabel(): String = when (fxMode) {
     "fast" -> "Fast"
     "pick" -> fxCountry.trim().uppercase().ifEmpty { "Auto" }
@@ -190,17 +221,22 @@ object Endpoints {
     fun valid(v: String) = v.isBlank() || clean(v) != null
 }
 
-fun Settings.activeLabel(): String = when (route) {
+private fun aetherName(version: String) = if (version == AETHER_V250) "Aether 2" else "Aether"
+
+fun Settings.activeLabel(
+    warpEngine: String = WarpStore.engine.value,
+    warpAether: String = WarpStore.aetherVersion.value,
+): String = when (route) {
     Route.AETHER -> protocol.label
     Route.AETHER_PSIPHON -> "${protocol.label} → Psiphon"
     Route.AETHER_TOR -> "${protocol.label} → Tor"
     Route.PSIPHON_ONLY -> "Psiphon only"
-    Route.PSIPHON_REVERSE -> "Psiphon → MASQUE (HTTP/2)"
+    Route.PSIPHON_REVERSE -> "Psiphon → ${aetherName(aetherVersion)} · MASQUE (HTTP/2)"
     Route.TOR_ONLY -> "Tor only"
-    Route.TOR_REVERSE -> "Tor → MASQUE (HTTP/2)"
+    Route.TOR_REVERSE -> "Tor → ${aetherName(aetherVersion)} · MASQUE (HTTP/2)"
     Route.AETHER_FIREFOX -> "${protocol.label} → Firefox · " + fxModeLabel()
     Route.FIREFOX -> "Firefox VPN · " + fxModeLabel()
-    Route.WARP -> "WARP · MASQUE"
+    Route.WARP -> if (warpEngine == "go") "WARP · MASQUE" else "WARP · ${aetherName(warpAether)} · MASQUE"
     Route.OPENRUNG -> "OpenRung"
     Route.LANTERN -> "Lantern"
     Route.AETHER_OPENRUNG -> "${protocol.label} → OpenRung"

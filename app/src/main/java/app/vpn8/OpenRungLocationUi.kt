@@ -143,12 +143,12 @@ private fun LocationScreen(current: OrChoice, onClose: () -> Unit, onPick: (OrCh
                         }
                         if (expanded == cc) {
                             if (cc.length == 2) item(key = "a-$cc") {
-                                SubRow(stringResource(R.string.openrung_any_relay), "", false) { onPick(OrChoice(cc)) }
+                                SubRow(stringResource(R.string.openrung_any_relay), "", false, cc) { onPick(OrChoice(cc)) }
                             }
                             list.forEach { r ->
                                 item(key = r.id) {
                                     val info = listOf(r.city, r.cls).filter { it.isNotEmpty() }.joinToString(" · ")
-                                    SubRow(r.label.ifEmpty { r.id.take(8) }, info, r.id == current.relayId) {
+                                    SubRow(r.label.ifEmpty { r.id.take(8) }, info, r.id == current.relayId, cc) {
                                         onPick(OrChoice(cc, r.id))
                                     }
                                 }
@@ -181,11 +181,15 @@ internal fun PickRow(cc: String, name: String, selected: Boolean, onClick: () ->
 }
 
 @Composable
-internal fun SubRow(name: String, info: String, selected: Boolean, onClick: () -> Unit) {
+internal fun SubRow(name: String, info: String, selected: Boolean, cc: String = "", onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 36.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (cc.length == 2) {
+            CountryFlag(cc)
+            Spacer(Modifier.width(12.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyMedium)
             if (info.isNotEmpty()) Text(

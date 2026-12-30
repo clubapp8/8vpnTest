@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.sp
 
 enum class Ico {
     BACK, SETTINGS, LOGS, POWER, CHECK, CHEVRON, LOCK, DOWN, UP, BOLT, GLOBE, REFRESH,
-    COPY, SHARE, TRASH, INFO, CODE, SEND, PAUSE, PLAY, PASTE
+    COPY, SHARE, TRASH, INFO, CODE, SEND, PAUSE, PLAY, PASTE, BROADCAST
 }
 
 @Composable
@@ -136,6 +136,13 @@ fun Icon8(ico: Ico, tint: Color, sz: Dp = 22.dp, modifier: Modifier = Modifier, 
                 drawCircle(tint, radius = 2.6f * u, center = p(18f, 18f), style = st)
                 line(8.2f, 10.8f, 15.8f, 7.2f); line(8.2f, 13.2f, 15.8f, 16.8f)
             }
+            // A transmitting dot: two signal waves on each side.
+            Ico.BROADCAST -> {
+                drawCircle(tint, radius = 2f * u, center = p(12f, 12f))
+                for (r in floatArrayOf(5.5f, 9.5f)) for (start in floatArrayOf(-45f, 135f)) {
+                    drawArc(tint, startAngle = start, sweepAngle = 90f, useCenter = false, topLeft = p(12f - r, 12f - r), size = Size(2f * r * u, 2f * r * u), style = st)
+                }
+            }
             Ico.TRASH -> {
                 line(4f, 7f, 20f, 7f)
                 poly(false, 6f, 7f, 7f, 20f, 17f, 20f, 18f, 7f)
@@ -169,13 +176,15 @@ fun LogoMark(sz: Dp) {
 }
 
 @Composable
-fun IconBtn(ico: Ico, onClick: () -> Unit, enabled: Boolean = true, tint: Color = MaterialTheme.colorScheme.onSurface) {
+fun IconBtn(ico: Ico, onClick: () -> Unit, enabled: Boolean = true, tint: Color = MaterialTheme.colorScheme.onSurface, active: Boolean = false) {
     val c = MaterialTheme.colorScheme
+    // An active toggle is filled blue in every theme, dynamic colors included.
+    val blue = Color(0xFF2F7BF6)
     Box(
-        Modifier.size(42.dp).clip(CircleShape).background(c.surfaceContainer)
-            .border(1.dp, c.outlineVariant, CircleShape).clickable(enabled = enabled, onClick = onClick),
+        Modifier.size(42.dp).clip(CircleShape).background(if (active) blue else c.surfaceContainer)
+            .border(1.dp, if (active) blue else c.outlineVariant, CircleShape).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Icon8(ico, tint, 20.dp) }
+    ) { Icon8(ico, if (active) Color.White else tint, 20.dp) }
 }
 
 // ───────────────────────── Containers ─────────────────────────

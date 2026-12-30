@@ -17,14 +17,14 @@ class CoreProcess(private val ctx: Context) : CoreHandle {
     /** Psiphon could not open its database (a leftover helper still holds the lock). */
     @Volatile var datastoreFailed = false
 
-    fun start(allArgs: List<String>) {
+    /** [lib] = the Aether build to run, see Settings.aetherLib(). */
+    fun start(allArgs: List<String>, lib: String) {
         // NAME=value tokens in the extra arguments are environment variables, not flags.
         val envRe = Regex("^[A-Z][A-Z0-9_]*=.*")
         val args = allArgs.filterNot { envRe.matches(it) }
         val extraEnv = allArgs.filter { envRe.matches(it) }
         val nl = ctx.applicationInfo.nativeLibraryDir
         val dir = File(ctx.filesDir, "aether").apply { mkdirs() }
-        val lib = SettingsStore.current.aetherLib()
         val bin = File(nl, lib).takeIf { it.exists() } ?: File(nl, "libaether.so")
         val pb = ProcessBuilder(listOf(bin.path) + args)
             .directory(dir)

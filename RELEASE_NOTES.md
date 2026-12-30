@@ -1,3 +1,23 @@
+### OpenRung, Lantern additions and a reworked Home screen
+
+- New **OpenRung** core (Aether, Psiphon, Tor and the others stay): connect automatically, or pick a country or relay. Settings has a custom broker, IPv4 preference, list refresh interval and reset. Not available on x86_64.
+- **Lantern**: sign in with email and password, ad blocking, a notification when the data is used up, and optional automatic switching to another route and back.
+- Home screen: two rows of core tabs, with separate **Aether** and **Aether 2** tabs. Psiphon, Tor and WARP can use either Aether build. Flags next to locations.
+- Location buttons under Connect for Psiphon and Firefox, and an "all settings" button under each core.
+- A reset button for Core and protocol, Psiphon, Tor, Firefox and WARP settings.
+- New button at the top: share everything on one address (SOCKS5 + HTTP), switched on and off without disconnecting.
+- New and not fully tested on devices: please report problems.
+
+### OpenRung، امکانات تازه‌ی Lantern و صفحه‌ی اصلی جدید
+
+- هسته‌ی جدید **OpenRung**: اتصال خودکار یا انتخاب کشور و رله. در تنظیمات، Broker سفارشی، اولویت IPv4، فاصله‌ی تازه‌سازی فهرست و بازنشانی دارد. روی x86_64 در دسترس نیست.
+- **Lantern**: ورود با ایمیل و رمز، مسدود کردن تبلیغات، اعلان تمام شدن حجم و جابه‌جایی خودکار (اختیاری) به مسیر دیگر و برگشت.
+- صفحه‌ی اصلی: دو ردیف دکمه‌ی هسته، با دکمه‌های جدای **Aether** و **Aether 2**. در Psiphon، Tor و WARP می‌توان هر دو نسخه را انتخاب کرد. کنار لوکیشن‌ها فلگ آمده است.
+- دکمه‌ی انتخاب لوکیشن زیر دکمه‌ی اتصال برای Psiphon و Firefox، و دکمه‌ی «همه‌ی تنظیمات» زیر هر هسته.
+- دکمه‌ی ریست برای تنظیمات «هسته و پروتکل»، Psiphon، Tor، Firefox و WARP.
+- دکمه‌ی جدید بالای صفحه: اشتراک همه‌چیز روی یک آدرس (SOCKS5 + HTTP)، با روشن و خاموش شدن بدون قطع اتصال.
+- جدید است و کامل روی دستگاه تست نشده؛ مشکل‌ها را گزارش کنید.
+
 ### Lantern (first version)
 
 - New **Lantern** button next to WARP and OpenRung. The server is automatic or chosen by location, also while connected. Not available on x86_64. Shows the data left today under the button, and notifies you once when it is used up, with buttons to switch to OpenRung, WARP or Psiphon. Optionally switches by itself, in the order you set in Settings, and returns to Lantern when the data is renewed. Choose full tunnel or smart routing. Settings has a Lantern section with ad blocking and an option to send direct sites through Lantern too.

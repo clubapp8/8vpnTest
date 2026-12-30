@@ -52,6 +52,26 @@ object LanternAccount {
 
     fun logout(ctx: Context) = run(ctx, "logout", null)
 
+    /**
+     * Deletes lancore's data folder (anonymous user and device ID); the next run of lancore creates new
+     * ones. Only while disconnected and signed out: deleting does not unlink the device on the server.
+     */
+    @Synchronized
+    fun recreate(context: Context) {
+        val ctx = context.applicationContext
+        if (state.value.busy || savedUser(ctx).email != null || LanternCore.savedQuota(ctx)?.usedUp == true) return
+        state.value = LanternAccountState(savedUser(ctx), busy = true)
+        thread(isDaemon = true, name = "lantern-recreate") {
+            val ok = runCatching { File(ctx.filesDir, "lantern").deleteRecursively() }.getOrDefault(false)
+            if (ok) {
+                prefs(ctx).edit().remove("account_email").remove("account_pro").remove("account_expires").apply()
+                LanternCore.forgetAccountData(ctx)
+            }
+            Engine.log(if (ok) "Lantern account: data deleted" else "Lantern account: could not delete data")
+            state.value = LanternAccountState(savedUser(ctx), failed = !ok)
+        }
+    }
+
     @Synchronized
     private fun run(context: Context, command: String, input: JSONObject?) {
         if (state.value.busy) return

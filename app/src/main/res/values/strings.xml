@@ -196,7 +196,7 @@
     <string name="share_all">Share everything on one address (SOCKS5 + HTTP, final output)</string>
     <string name="share_all_port">Shared port</string>
     <string name="share_all_addr">Shared listen address</string>
-    <string name="share_all_note">One address and one port for SOCKS5 and HTTP together. It always carries the final output of the connected mode: Aether, Aether → Psiphon, Aether → Tor, Psiphon only or Tor only. On the laptop set a SOCKS5 or an HTTP proxy to this address. Applies on the next connection.</string>
+    <string name="share_all_note">One address and one port for SOCKS5 and HTTP together. It always carries the final output of the connected mode: Aether, Aether → Psiphon, Aether → Tor, Psiphon only or Tor only. On the laptop set a SOCKS5 or an HTTP proxy to this address. Turning it on or off applies at once; a new port or address applies on the next connection.</string>
     <string name="addr_all_local">SOCKS5 + HTTP · this phone</string>
     <string name="addr_all_lan">SOCKS5 + HTTP · other devices (%1$s)</string>
     <string name="share_all_failed">Could not open the shared port: %1$s</string>
@@ -461,6 +461,8 @@
     <string name="lantern_expires">Valid until %1$s</string>
     <string name="lantern_device_limit">This account has no room for another device. Choose one to remove.</string>
     <string name="lantern_device_remove">Remove “%1$s” and sign in</string>
+    <string name="lantern_recreate">Reset</string>
+    <string name="lantern_recreate_warn">The current anonymous account and device ID are deleted from this phone, and new ones are created on the next connection.</string>
     <string name="lantern_account_busy">Please wait…</string>
     <string name="lantern_account_failed">That did not work. Check your connection and what you typed.</string>
     <string name="lantern_account_locked">Disconnect to change the account.</string>
@@ -472,4 +474,17 @@
     <string name="lantern_auto_return_hint">After an automatic switch, returns to Lantern once the reset time has passed (a day later if Lantern sends none). If connected, the VPN is off for a moment; if Lantern does not connect, the previous route is used again.</string>
     <string name="lantern_returned_title">Back to Lantern</string>
     <string name="lantern_returned_text">The new data period has started. Connecting through Lantern.</string>
+    <string name="core_all_settings">All %1$s settings</string>
+    <string name="core_reset">Reset core and protocol settings</string>
+    <string name="firefox_reset">Reset Firefox VPN settings</string>
+    <string name="warp_settings_reset">Reset WARP settings</string>
+    <string name="psiphon_reset">Reset Psiphon settings</string>
+    <string name="tor_reset">Reset Tor settings</string>
+    <string name="reset_section_warn">The settings of this section go back to their defaults.</string>
+    <string name="warp_settings_reset_note">The registered WARP device is kept.</string>
+    <string name="tor_reset_note">Your custom bridge lines are kept.</string>
+    <string name="reset_done">Settings reset</string>
+    <string name="core_aether2" translatable="false">Aether 2</string>
+    <string name="aether_version_line">Version: %1$s</string>
+    <string name="aether_pick">Aether version</string>
 </resources>

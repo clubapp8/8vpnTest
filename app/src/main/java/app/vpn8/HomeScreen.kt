@@ -87,6 +87,17 @@ private fun fmtRate(b: Long): String = when {
     else -> "$b B/s"
 }
 
+/** Core tabs of the home screen. Aether has one tab per core build; both belong to Family.AETHER. */
+private enum class HomeTab(val family: Family, val aetherVersion: String? = null) {
+    AETHER(Family.AETHER, AETHER_V288), AETHER2(Family.AETHER, AETHER_V250),
+    PSIPHON(Family.PSIPHON), TOR(Family.TOR),
+    FIREFOX(Family.FIREFOX), OPENRUNG(Family.OPENRUNG), LANTERN(Family.LANTERN), WARP(Family.WARP)
+}
+
+private fun homeTab(family: Family, s: Settings): HomeTab =
+    if (family == Family.AETHER) (if (s.aetherIs250) HomeTab.AETHER2 else HomeTab.AETHER)
+    else HomeTab.values().first { it.family == family }
+
 @Composable
 fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: () -> Unit) {
     val ctx = LocalContext.current
@@ -189,20 +200,17 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                 stringResource(R.string.app_name), Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
             )
+            // "One address for everything" on / off; applied to a running connection without dropping it.
+            IconBtn(Ico.BROADCAST, {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                up { it.copy(shareAll = !it.shareAll) }
+                if (!idle) TunnelService.applyShare(ctx)
+            }, active = s.shareAll)
+            Spacer(Modifier.width(8.dp))
             IconBtn(Ico.LOGS, openLogs)
             Spacer(Modifier.width(8.dp))
             IconBtn(Ico.SETTINGS, openSettings)
         }
-
-        // ---- Aether core version: 2.8.8 or 2.5.0. Locked while connected (the core is already running).
-        Spacer(Modifier.height(10.dp))
-        Segmented(
-            listOf(
-                AETHER_V288 to stringResource(R.string.aether_v288),
-                AETHER_V250 to stringResource(R.string.aether_v250)
-            ),
-            s.aetherVersion, idle
-        ) { v -> if (idle && s.aetherVersion != v) up { it.copy(aetherVersion = v) } }
 
         // ---- Hero: connect button + status
         Spacer(Modifier.height(8.dp))
@@ -354,30 +362,45 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // Two rows of cores: the four first ones, then the added ones below them.
                 val selectedFamily = if (!idle && fxPeek) Family.FIREFOX else s.route.family
+                val currentTab = homeTab(s.route.family, s)
+                val selectedTab = homeTab(selectedFamily, s)
                 // While connected only two tabs work: Firefox (shows the account button) and the
-                // route that is connected right now (leaves the Firefox view again).
-                val stillEnabled = setOf(Family.FIREFOX, s.route.family)
-                val pickFamily: (Family) -> Unit = { fam ->
+                // tab that is connected right now (leaves the Firefox view again).
+                val stillEnabled = setOf(HomeTab.FIREFOX, currentTab)
+                val pickTab: (HomeTab) -> Unit = { tab ->
+                    val fam = tab.family
                     if (!idle) {
-                        if (fam == Family.FIREFOX && s.route.family != Family.FIREFOX) fxPeek = !fxPeek
-                        else if (fam == s.route.family) fxPeek = false
-                    } else if (s.route.family != fam) up {
-                        it.copy(route = when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP; Family.OPENRUNG -> Route.OPENRUNG; Family.LANTERN -> Route.LANTERN })
+                        if (tab == HomeTab.FIREFOX && s.route.family != Family.FIREFOX) fxPeek = !fxPeek
+                        else if (tab == currentTab) fxPeek = false
+                    } else up {
+                        // Moving between Aether and Aether 2 keeps the chosen route (Aether → Tor and so on).
+                        val route = if (it.route.family == fam) it.route else when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP; Family.OPENRUNG -> Route.OPENRUNG; Family.LANTERN -> Route.LANTERN }
+                        it.copy(route = route, aetherVersion = tab.aetherVersion ?: it.aetherVersion)
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Segmented(
                         listOf(
-                            Family.AETHER to stringResource(R.string.core_aether),
-                            Family.PSIPHON to stringResource(R.string.core_psiphon),
-                            Family.TOR to stringResource(R.string.core_tor),
-                            Family.FIREFOX to stringResource(R.string.core_firefox)
+                            HomeTab.AETHER to stringResource(R.string.core_aether),
+                            HomeTab.AETHER2 to stringResource(R.string.core_aether2),
+                            HomeTab.PSIPHON to stringResource(R.string.core_psiphon),
+                            HomeTab.TOR to stringResource(R.string.core_tor)
                         ),
-                        selectedFamily, idle, stillEnabled, pickFamily
+                        selectedTab, idle, stillEnabled, pickTab
                     )
-                    Segmented(listOf(Family.WARP to stringResource(R.string.core_warp), Family.OPENRUNG to stringResource(R.string.core_openrung), Family.LANTERN to stringResource(R.string.core_lantern)), selectedFamily, idle, stillEnabled, pickFamily)
+                    Segmented(
+                        listOf(
+                            HomeTab.FIREFOX to stringResource(R.string.core_firefox),
+                            HomeTab.OPENRUNG to stringResource(R.string.core_openrung),
+                            HomeTab.LANTERN to stringResource(R.string.core_lantern),
+                            HomeTab.WARP to stringResource(R.string.core_warp)
+                        ),
+                        selectedTab, idle, stillEnabled, pickTab
+                    )
                 }
-                val summary = s.activeLabel()
+                // Collected here so the summary follows a change of the WARP choices at once.
+                val warpAether by WarpStore.aetherVersion.collectAsStateWithLifecycle()
+                val summary = s.activeLabel(warpEngine, warpAether)
                 val chevron by animateFloatAsState(if (panelShown) 180f else 0f, label = "chev")
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHigh)
@@ -392,6 +415,9 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                     else Icon8(Ico.CHEVRON, c.onSurfaceVariant, 20.dp, Modifier.rotate(chevron))
                 }
                 if (!idle) Hint(stringResource(R.string.locked_hint))
+                if (s.route.family == Family.AETHER) {
+                    Hint(stringResource(R.string.aether_version_line, stringResource(if (s.aetherIs250) R.string.aether_v250 else R.string.aether_v288)))
+                }
                 // SNI custom: one switch under the options button. On = the MASQUE handshake uses the names below
                 // (default chatgpt.com), so Wi-Fi / ADSL lines that only connect with a custom name work at once.
                 if (s.route.family == Family.AETHER && (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM)) {
@@ -487,6 +513,7 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
                     s.route, enabled
                 ) { v -> up { it.copy(route = v) } }
             }
+            if (s.route == Route.PSIPHON_REVERSE) AetherVersionField(s.aetherVersion, enabled) { v -> up { it.copy(aetherVersion = v) } }
             RegionButton(s, enabled) { regionDialog = true }
             Field(stringResource(R.string.psiphon_mode)) {
                 Chips(listOf("auto" to "Auto", "cdn" to "CDN"), s.psiphonMode, enabled) { v -> up { it.copy(psiphonMode = v) } }
@@ -499,6 +526,7 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
                     s.route, enabled
                 ) { v -> up { it.copy(route = v) } }
             }
+            if (s.route == Route.TOR_REVERSE) AetherVersionField(s.aetherVersion, enabled) { v -> up { it.copy(aetherVersion = v) } }
             TorBridgePanel(s, enabled)
         }
         Family.FIREFOX -> {
@@ -510,9 +538,30 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             OpenRungLocationButton(enabled = enabled, inPanel = true) {}
             Text(stringResource(R.string.openrung_hint), style = MaterialTheme.typography.bodySmall)
         }
-        Family.LANTERN -> Text(stringResource(R.string.lantern_hint), style = MaterialTheme.typography.bodySmall)
+        Family.LANTERN -> {
+            // As with OpenRung, the panel is only open while disconnected, so there is nothing to reconnect.
+            LanternLocationButton(enabled = enabled, idle = enabled, inPanel = true) {}
+            Text(stringResource(R.string.lantern_hint), style = MaterialTheme.typography.bodySmall)
+        }
         Family.WARP -> WarpQuickPanel(enabled) {
             SettingsJump.section = "warp"
+            openSettings()
+        }
+    }
+    // Every other core gets the same shortcut to its section of Settings (WARP has it in its own panel).
+    val section: Pair<String, Int>? = when (fam) {
+        Family.AETHER -> "core" to R.string.core_aether
+        Family.PSIPHON -> "psiphon" to R.string.core_psiphon
+        Family.TOR -> "tor" to R.string.core_tor
+        Family.FIREFOX -> "firefox" to R.string.core_firefox
+        Family.OPENRUNG -> "openrung" to R.string.core_openrung
+        Family.LANTERN -> "lantern" to R.string.core_lantern
+        Family.WARP -> null
+    }
+    if (section != null) {
+        val (id, name) = section
+        ActionRow(Ico.SETTINGS, stringResource(R.string.core_all_settings, stringResource(name))) {
+            SettingsJump.section = id
             openSettings()
         }
     }

@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
+import android.widget.Toast
 import android.net.wifi.WifiManager
 import android.os.SystemClock
 import hev.htproxy.TProxyService
@@ -72,6 +73,9 @@ class TunnelService : VpnService() {
     private var wake: PowerManager.WakeLock? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var wifi: WifiManager.WifiLock? = null
+    private val shareLock = Any()
+    /** Exit (host, port) of the running session for the shared port; null while there is none. Guarded by [shareLock]. */
+    private var shareExit: Pair<String, Int>? = null
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(LocaleHelper.wrap(base))
 
@@ -112,6 +116,8 @@ class TunnelService : VpnService() {
             ACTION_LANTERN_SELECT -> if (job?.isActive == true) selectLantern() else stopSelf(startId)
             // Another route instead of Lantern, from the used-up-data buttons.
             ACTION_SWITCH -> switchRoute(intent.getStringExtra(EXTRA_ROUTE))
+            // "Share everything on one address" was switched on or off during a session.
+            ACTION_SHARE -> if (job?.isActive == true) toggleShare() else stopSelf(startId)
             else -> {
                 autoQueue = emptyList()
                 // The data of Lantern was renewed while disconnected: connect with Lantern again.
@@ -248,6 +254,33 @@ class TunnelService : VpnService() {
         if (c == null || !c.ready) { relocateRequested = true; return }
         scope.launch(Dispatchers.IO) {
             if (!c.select(LanternCore.savedServer(this@TunnelService))) relocateRequested = true
+        }
+    }
+
+    /** Starts or stops the shared port to match the saved setting. Returns an error text if it could not open. */
+    private fun applyShare(): String? = synchronized(shareLock) {
+        val (host, port) = shareExit ?: return@synchronized null // run() applies it once the session is ready
+        val now = SettingsStore.current
+        if (!now.shareAll) {
+            ShareGateway.stop()
+            null
+        } else {
+            ShareGateway.start(Hosts.clean(now.shareAllHost), now.shareAllPort, host, port)
+        }
+    }
+
+    /** The switch was used during a session: the connection itself is left alone. */
+    private fun toggleShare() {
+        scope.launch(Dispatchers.IO) {
+            val err = applyShare()
+            if (err != null) {
+                SettingsStore.update { it.copy(shareAll = false) }
+                val text = getString(R.string.share_all_failed, err)
+                Engine.log(text)
+                mainHandler.post { Toast.makeText(this@TunnelService, text, Toast.LENGTH_LONG).show() }
+            } else if (!SettingsStore.current.shareAll) {
+                Engine.log("Share gateway off")
+            }
         }
     }
 
@@ -392,14 +425,16 @@ class TunnelService : VpnService() {
             return
         }
         // One address + port that shares the final output of the current mode (Aether / Psiphon / Tor) with other devices.
-        if (s.shareAll) {
-            val err = withContext(Dispatchers.IO) {
-                ShareGateway.start(Hosts.clean(s.shareAllHost), s.shareAllPort, LocalHost.host, port)
+        // Read from the saved settings, so a tap made while the session was starting counts.
+        val shareError = withContext(Dispatchers.IO) {
+            synchronized(shareLock) {
+                shareExit = LocalHost.host to port
+                applyShare()
             }
-            if (err != null) {
-                finish(getString(R.string.share_all_failed, err))
-                return
-            }
+        }
+        if (shareError != null) {
+            finish(getString(R.string.share_all_failed, shareError))
+            return
         }
 
         while (currentCoroutineContext().isActive) {
@@ -747,7 +782,9 @@ class TunnelService : VpnService() {
     private suspend fun startChained(s: Settings, port: Int, fresh: Boolean): Boolean {
         val inner = s.copy(
             route = Route.AETHER, socksPort = AETHER_FX_PORT,
-            socksShare = false, httpEnabled = false, httpShare = false
+            socksShare = false, httpEnabled = false, httpShare = false,
+            // The helper path of the Firefox tab always runs 2.8.8; Aether → Firefox keeps the chosen one.
+            aetherVersion = if (s.route == Route.FIREFOX) AETHER_V288 else s.aetherVersion
         )
         if (!startAether(inner, AETHER_FX_PORT, fresh)) return false
         Engine.log("Aether is up, starting Firefox VPN behind it")
@@ -762,7 +799,7 @@ class TunnelService : VpnService() {
         val c = CoreProcess(this)
         core = c
         try {
-            c.start(ArgBuilder.build(this, s, fresh, psiSlot))
+            c.start(ArgBuilder.build(this, s, fresh, psiSlot), s.aetherLib())
         } catch (e: Exception) {
             Engine.log("Could not start core: ${e.message}")
             return false
@@ -1371,7 +1408,10 @@ class TunnelService : VpnService() {
     }
 
     private fun teardownBlocking() {
-        runCatching { ShareGateway.stop() }
+        synchronized(shareLock) {
+            shareExit = null
+            runCatching { ShareGateway.stop() }
+        }
         unwatchNetwork()
         stopTunSide()
         val c = core
@@ -1457,6 +1497,7 @@ class TunnelService : VpnService() {
         const val ACTION_RELOCATE = "app.vpn8.RELOCATE"
         const val ACTION_LANTERN_SELECT = "app.vpn8.LANTERN_SELECT"
         private const val ACTION_SWITCH = "app.vpn8.SWITCH_ROUTE"
+        private const val ACTION_SHARE = "app.vpn8.SHARE_APPLY"
         private const val EXTRA_ROUTE = "route"
         private const val SLOW_BPS = 150_000L // below ~150 KB/s the link is treated as unusable
 
@@ -1478,6 +1519,10 @@ class TunnelService : VpnService() {
 
         fun selectLantern(ctx: Context) {
             ctx.startService(Intent(ctx, TunnelService::class.java).setAction(ACTION_LANTERN_SELECT))
+        }
+
+        fun applyShare(ctx: Context) {
+            ctx.startService(Intent(ctx, TunnelService::class.java).setAction(ACTION_SHARE))
         }
 
         fun switchIntent(ctx: Context, route: Route): Intent =

@@ -25,7 +25,7 @@ object WarpAether {
         val ep = WarpStore.endpoint.value.takeIf { it.isNotEmpty() && WarpStore.endpointOk(it) } ?: ""
         val extra = (listOf(s.extraArgs.trim()) + flags(h2)).filter { it.isNotEmpty() }.joinToString(" ")
         return s.copy(
-            route = Route.AETHER, protocol = Protocol.MASQUE,
+            route = Route.AETHER, protocol = Protocol.MASQUE, aetherVersion = WarpStore.aetherVersion.value,
             carrier = if (h2) "h2" else "h3", scan = scan,
             sniMode = mode, sniList = list, endpoint = ep, ipVersion = WarpStore.ipVersion.value,
             socksPort = port, socksShare = false, httpEnabled = false, httpShare = false,
@@ -41,7 +41,8 @@ object WarpAether {
         if (h2 && WarpStore.fragment.value) a += "--fragment"
         if (WarpStore.ech.value) a += listOf("--ech", "auto", "--ech-dns", ECH_DNS, "--ech-domain", ECH_DOMAIN)
         a += Fingerprint.of(WarpStore.fingerprint.value).arguments
-        if (!h2 && WarpStore.opener.value in setOf("stun", "quic-v2")) a += listOf("--opener", WarpStore.opener.value)
+        // Only 2.5.0 knows --opener: 2.8.8 stops with "unknown option".
+        if (!h2 && WarpStore.aetherVersion.value == AETHER_V250 && WarpStore.opener.value in setOf("stun", "quic-v2")) a += listOf("--opener", WarpStore.opener.value)
         return a.map { if (it.any { c -> c.isWhitespace() || c == '"' }) "\"$it\"" else it }
     }
 

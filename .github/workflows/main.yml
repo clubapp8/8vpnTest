@@ -393,6 +393,16 @@ jobs:
           path: sing-box
           persist-credentials: false
 
+      # sing-box 1.13.13 and later crash at start (nil pointer in protocol/direct) when there is
+      # no interface monitor. That is the case in an Android app process, where netlink is
+      # not allowed and orcore removes auto_detect_interface.
+      - name: Patch sing-box (no interface monitor)
+        working-directory: sing-box
+        run: |
+          f=protocol/direct/outbound.go
+          sed -i 's|^\tmyInterfaceNames := h\.network\.InterfaceMonitor()\.MyInterfaces()$|\tmonitor := h.network.InterfaceMonitor()\n\tif monitor == nil {\n\t\treturn\n\t}\n\tmyInterfaceNames := monitor.MyInterfaces()|' "$f"
+          grep -q 'if monitor == nil' "$f" || { echo "ERROR: the sing-box patch did not apply"; exit 1; }
+
       - uses: actions/setup-go@v5
         with:
           go-version: "1.25"

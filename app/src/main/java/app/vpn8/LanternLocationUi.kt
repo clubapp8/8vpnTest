@@ -32,12 +32,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-/** The "choose location" button for Lantern, with the full screen it opens. [idle] = disconnected. */
+/** Bumped on every new choice, so the button under the connect button and the one in the panel stay the same. */
+private var lanternChoiceVersion by mutableStateOf(0)
+
+/**
+ * The "choose location" button for Lantern, with the full screen it opens. [idle] = disconnected.
+ * With [inPanel] it is a full-width row with a title, like the OpenRung row.
+ */
 @Composable
-fun LanternLocationButton(enabled: Boolean, idle: Boolean, onChanged: () -> Unit) {
+fun LanternLocationButton(enabled: Boolean, idle: Boolean, inPanel: Boolean = false, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
-    var saved by remember { mutableStateOf(LanternCore.savedServer(ctx)) }
+    val saved = remember(lanternChoiceVersion) { LanternCore.savedServer(ctx) }
     val inUse by LanternCore.inUse.collectAsStateWithLifecycle()
     val c = MaterialTheme.colorScheme
     // While running, show what is really in use: a failed choice is replaced by the automatic one.
@@ -49,22 +55,24 @@ fun LanternLocationButton(enabled: Boolean, idle: Boolean, onChanged: () -> Unit
     val place = listOf(countryName(cc), city).filter { it.isNotEmpty() }.joinToString(" · ")
     val text = if (auto) listOf(stringResource(R.string.region_auto), place).filter { it.isNotEmpty() }.joinToString(" · ")
     else place.ifEmpty { saved.orEmpty() }
-    Row(
-        Modifier.alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHigh)
-            .clickable(enabled = enabled) { open = true }.padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (cc.length == 2) CountryFlag(cc) else Icon8(Ico.GLOBE, c.onSurfaceVariant, 20.dp)
-        Text(text, style = MaterialTheme.typography.bodyMedium)
-        Icon8(Ico.CHEVRON, c.onSurfaceVariant, 18.dp, Modifier.rotate(-90f))
-    }
+    if (inPanel) Field(stringResource(R.string.openrung_location)) {
+        Row(
+            Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHigh)
+                .clickable(enabled = enabled) { open = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (cc.length == 2) CountryFlag(cc) else Icon8(Ico.GLOBE, c.onSurfaceVariant, 20.dp)
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Icon8(Ico.CHEVRON, c.onSurfaceVariant, 20.dp, Modifier.rotate(-90f))
+        }
+    } else LocationPill(cc, text, enabled) { open = true }
     if (open) LanternLocationScreen(saved, idle, onClose = { open = false }) { pick ->
         open = false
         // Picking the saved server again still applies it when another one is in use.
         if (pick?.tag != saved || (live != null && live.auto != (pick == null))) {
             LanternCore.choose(ctx, pick)
-            saved = pick?.tag
+            lanternChoiceVersion++
             onChanged()
         }
     }
@@ -209,7 +217,7 @@ private fun LanternLocationScreen(saved: String?, idle: Boolean, onClose: () -> 
                     groups.forEach { (cc, name, list) ->
                         item { Header(name) }
                         list.forEach { s ->
-                            item { SubRow(s.city.ifEmpty { name }, s.protocol, s.tag == saved) { onPick(s) } }
+                            item { SubRow(s.city.ifEmpty { name }, s.protocol, s.tag == saved, cc) { onPick(s) } }
                         }
                     }
                 }

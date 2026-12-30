@@ -189,7 +189,7 @@
     <string name="share_all">اشتراک همه‌چیز روی یک آدرس (SOCKS5 + HTTP، خروجی نهایی)</string>
     <string name="share_all_port">پورت اشتراکی</string>
     <string name="share_all_addr">آدرس شنود اشتراکی</string>
-    <string name="share_all_note">یک آدرس و یک پورت برای SOCKS5 و HTTP با هم. همیشه خروجی نهایی حالت متصل‌شده رو می‌ده: Aether، Aether → Psiphon، Aether → Tor، فقط Psiphon یا فقط Tor. تو لپ‌تاپ پروکسی SOCKS5 یا HTTP رو روی همین آدرس بذارید. در اتصال بعدی اعمال می‌شه.</string>
+    <string name="share_all_note">یک آدرس و یک پورت برای SOCKS5 و HTTP با هم. همیشه خروجی نهایی حالت متصل‌شده رو می‌ده: Aether، Aether → Psiphon، Aether → Tor، فقط Psiphon یا فقط Tor. تو لپ‌تاپ پروکسی SOCKS5 یا HTTP رو روی همین آدرس بذارید. روشن و خاموش کردنش همون لحظه اعمال می‌شه؛ پورت یا آدرس جدید در اتصال بعدی.</string>
     <string name="addr_all_local">SOCKS5 + HTTP · همین گوشی</string>
     <string name="addr_all_lan">SOCKS5 + HTTP · بقیه دستگاه‌ها (%1$s)</string>
     <string name="share_all_failed">پورت اشتراکی باز نشد: %1$s</string>
@@ -453,6 +453,8 @@
     <string name="lantern_expires">اعتبار تا %1$s</string>
     <string name="lantern_device_limit">این حساب برای دستگاه جدید جا ندارد. یکی را برای حذف انتخاب کنید.</string>
     <string name="lantern_device_remove">حذف «%1$s» و ورود</string>
+    <string name="lantern_recreate">ریست</string>
+    <string name="lantern_recreate_warn">حساب ناشناس و شناسه‌ی دستگاه فعلی از این گوشی پاک می‌شود و در اتصال بعدی حساب تازه ساخته می‌شود.</string>
     <string name="lantern_account_busy">لطفاً صبر کنید…</string>
     <string name="lantern_account_failed">انجام نشد. اتصال اینترنت و اطلاعات واردشده را بررسی کنید.</string>
     <string name="lantern_account_locked">برای تغییر حساب اتصال را قطع کنید.</string>
@@ -464,4 +466,16 @@
     <string name="lantern_auto_return_hint">بعد از جابه‌جایی خودکار، وقتی زمان تازه شدن حجم برسد (اگر Lantern زمانی نفرستد، یک روز بعد) به Lantern برمی‌گردد. اگر وصل باشید، VPN برای مدتی خاموش می‌شود؛ اگر Lantern وصل نشود، دوباره مسیر قبلی استفاده می‌شود.</string>
     <string name="lantern_returned_title">برگشت به Lantern</string>
     <string name="lantern_returned_text">دوره‌ی تازه‌ی حجم شروع شده است. اتصال از طریق Lantern.</string>
+    <string name="core_all_settings">همه‌ی تنظیمات %1$s</string>
+    <string name="core_reset">بازنشانی تنظیمات هسته و پروتکل</string>
+    <string name="firefox_reset">بازنشانی تنظیمات Firefox VPN</string>
+    <string name="warp_settings_reset">بازنشانی تنظیمات WARP</string>
+    <string name="psiphon_reset">بازنشانی تنظیمات Psiphon</string>
+    <string name="tor_reset">بازنشانی تنظیمات Tor</string>
+    <string name="reset_section_warn">تنظیمات این بخش به حالت پیش‌فرض برمی‌گردد.</string>
+    <string name="warp_settings_reset_note">دستگاه WARP ثبت‌شده حفظ می‌شود.</string>
+    <string name="tor_reset_note">پل‌های دستی شما حفظ می‌شوند.</string>
+    <string name="reset_done">تنظیمات بازنشانی شد</string>
+    <string name="aether_version_line">نسخه: %1$s</string>
+    <string name="aether_pick">نسخه‌ی Aether</string>
 </resources>

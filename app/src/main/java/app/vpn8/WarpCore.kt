@@ -33,6 +33,8 @@ object WarpStore {
     val transport = MutableStateFlow("h2")
     /** "aether" (default): the WARP tab runs on Aether with ZedSecure's settings. "go": the standalone warpcore. */
     val engine = MutableStateFlow("aether")
+    /** Aether build of the WARP tab (engine "aether"), saved apart from the Home tabs. */
+    val aetherVersion = MutableStateFlow(AETHER_V288)
     /** TLS fingerprint of the HTTP/2 carrier (uTLS): chrome, chrome-120, firefox, safari, ios, edge or go. */
     val fingerprint = MutableStateFlow("chrome")
     /** Encrypted ClientHello. The core then uses Go's TLS, so the fingerprint is not applied. */
@@ -49,17 +51,23 @@ object WarpStore {
     fun init(ctx: Context) {
         appCtx = ctx.applicationContext
         prefs = appCtx.getSharedPreferences("warp", Context.MODE_PRIVATE)
+        load()
+        registered.value = file(appCtx).isFile
+    }
+
+    /** Reads the saved options; a missing or unknown value gives the default. */
+    private fun load() {
         endpoint.value = prefs.getString("endpoint", "") ?: ""
         sni.value = prefs.getString("sni", "") ?: ""
         transport.value = prefs.getString("transport", "h2")?.takeIf { it in setOf("h2", "h3", "auto") } ?: "h2"
         engine.value = prefs.getString("engine", "aether")?.takeIf { it == "aether" || it == "go" } ?: "aether"
+        aetherVersion.value = prefs.getString("aetherVersion", AETHER_V288)?.takeIf { it == AETHER_V250 } ?: AETHER_V288
         fingerprint.value = prefs.getString("fingerprint", "chrome")?.takeIf { it in FINGERPRINTS } ?: "chrome"
         ech.value = prefs.getBoolean("ech", false)
         fragment.value = prefs.getBoolean("fragment", false)
         scan.value = prefs.getString("scan", "balanced")?.takeIf { it in SCANS } ?: "balanced"
         opener.value = prefs.getString("opener", "off")?.takeIf { it in OPENERS } ?: "off"
         ipVersion.value = prefs.getString("ip", "4")?.takeIf { it in IPS } ?: "4"
-        registered.value = file(appCtx).isFile
     }
 
     val FINGERPRINTS = setOf("chrome", "chrome-120", "firefox", "semi-python", "safari", "ios", "edge", "go")
@@ -86,12 +94,23 @@ object WarpStore {
     }
 
     fun setEngine(v: String) { if (v == "aether" || v == "go") { engine.value = v; prefs.edit().putString("engine", v).apply() } }
+    fun setAetherVersion(v: String) {
+        if (v != AETHER_V288 && v != AETHER_V250) return
+        aetherVersion.value = v; prefs.edit().putString("aetherVersion", v).apply()
+    }
+
     fun setFingerprint(v: String) { if (v in FINGERPRINTS) { fingerprint.value = v; prefs.edit().putString("fingerprint", v).apply() } }
     fun setEch(v: Boolean) { ech.value = v; prefs.edit().putBoolean("ech", v).apply() }
     fun setFragment(v: Boolean) { fragment.value = v; prefs.edit().putBoolean("fragment", v).apply() }
     fun setScan(v: String) { if (v in SCANS) { scan.value = v; prefs.edit().putString("scan", v).apply() } }
     fun setOpener(v: String) { if (v in OPENERS) { opener.value = v; prefs.edit().putString("opener", v).apply() } }
     fun setIpVersion(v: String) { if (v in IPS) { ipVersion.value = v; prefs.edit().putString("ip", v).apply() } }
+
+    /** Puts every WARP option back to its default. The registered device (warp.json) is kept. */
+    fun resetSettings() {
+        prefs.edit().clear().apply()
+        load()
+    }
 
     fun binary(ctx: Context) = File(ctx.applicationInfo.nativeLibraryDir, "libwarpcore.so")
 

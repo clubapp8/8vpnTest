@@ -54,6 +54,11 @@ class LanternCore(private val ctx: Context) : CoreHandle {
         /** The last allowance Lantern reported, also kept while disconnected; see [loadQuota]. */
         val allowance = MutableStateFlow<LanternQuota?>(null)
 
+        /** The "connect" run that is alive now, if any. */
+        @Volatile private var running: LanternCore? = null
+        /** Counts the lists received, so that [refresh] can tell when an answer has arrived. */
+        @Volatile private var listCount = 0
+
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("lantern", Context.MODE_PRIVATE)
 
         /** The server the person chose; null = automatic. */
@@ -116,7 +121,9 @@ class LanternCore(private val ctx: Context) : CoreHandle {
             val saved = runCatching { JSONObject(p.getString("quota", "") ?: "") }.getOrNull() ?: return null
             val q = parseQuota(saved)
             val reset = q.resetAt?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
-            val end = reset ?: (p.getLong("quota_at", 0L) + TimeUnit.DAYS.toMillis(1))
+            // A reset time that had already passed when the value arrived says nothing about its age.
+            val savedAt = p.getLong("quota_at", 0L)
+            val end = reset?.takeIf { it > savedAt } ?: (savedAt + TimeUnit.DAYS.toMillis(1))
             return q.takeIf { System.currentTimeMillis() < end }
         }
 
@@ -162,14 +169,21 @@ class LanternCore(private val ctx: Context) : CoreHandle {
             if (list.isEmpty()) return false
             prefs(ctx).edit().putString("locations", servers.toString()).apply()
             known.value = list
+            listCount++
             return true
         }
 
         /**
-         * Gets the list with "lancore locations". Blocking. Only while disconnected: it uses the same
-         * data folder as "connect". A connect started meanwhile kills it (Leftovers).
+         * Gets the list. Blocking. While connected the running core is asked. Otherwise "lancore locations"
+         * is started; it uses the same data folder as "connect", so never both at once. A connect
+         * started meanwhile kills it (Leftovers).
          */
-        fun refresh(ctx: Context): Boolean = runCatching {
+        fun refresh(ctx: Context): Boolean {
+            val live = running
+            return if (live != null && live.alive) live.ready && live.askLocations() else fetchLocations(ctx)
+        }
+
+        private fun fetchLocations(ctx: Context): Boolean = runCatching {
             val dir = File(ctx.filesDir, "lantern").apply { mkdirs() }
             val lib = File(ctx.applicationInfo.nativeLibraryDir, "liblantern.so")
             val p = ProcessBuilder(lib.path, "locations", "-data-dir", dir.path).directory(dir).redirectErrorStream(true).apply {
@@ -207,6 +221,7 @@ class LanternCore(private val ctx: Context) : CoreHandle {
             environment()["TMPDIR"] = ctx.cacheDir.path
         }.start()
         proc = p
+        running = this
         inUse.value = null
         thread(isDaemon = true, name = "lantern-log") {
             try {
@@ -220,8 +235,23 @@ class LanternCore(private val ctx: Context) : CoreHandle {
 
     /** Changes the server while connected; null = automatic. False when the command could not be sent. */
     fun select(serverTag: String?): Boolean {
+        return send(JSONObject().put("cmd", "select").put("tag", serverTag ?: "auto"))
+    }
+
+    /** Asks for the server list and waits up to 5 s for it. */
+    private fun askLocations(): Boolean {
+        val before = listCount
+        if (!send(JSONObject().put("cmd", "locations"))) return false
+        repeat(50) {
+            if (listCount != before) return true
+            Thread.sleep(100)
+        }
+        return false
+    }
+
+    @Synchronized
+    private fun send(command: JSONObject): Boolean {
         val p = proc ?: return false
-        val command = JSONObject().put("cmd", "select").put("tag", serverTag ?: "auto")
         return runCatching {
             p.outputStream.write("$command\n".toByteArray())
             p.outputStream.flush()
@@ -246,7 +276,8 @@ class LanternCore(private val ctx: Context) : CoreHandle {
                 inUse.value = s
                 Engine.log("Lantern: server ${listOf(s.countryCode, s.city).filter { it.isNotEmpty() }.joinToString(" ")}".trim())
             }
-            "datacap" -> storeQuota(ctx, e).let {
+            // Logged as received: without it, "no cap sent" cannot be told apart from a failed request.
+            "datacap" -> storeQuota(ctx, e.also { Engine.log("Lantern: $line") }).let {
                 quota = it
                 LanternQuotaAlert.update(ctx, it)
                 if (it.usedUp) onUsedUp?.invoke()

@@ -19,7 +19,7 @@
 
 # 8 VPN — 日本語
 
-**Aether** コアをベースに構築された軽量な Android 向け VPN クライアントです。デフォルトの TUN エンジンには **sing-box**（libbox）を、フォールバックには **hev-socks5-tunnel** を使用しています。
+**Aether** コアをベースに、**Psiphon**、**Tor**、**Firefox VPN**、**OpenRung**、**Lantern**、**WARP** を利用できる軽量な Android 向け VPN クライアントです。デフォルトの TUN エンジンには **sing-box**（libbox）を、フォールバックには **hev-socks5-tunnel** を使用しています。
 Jetpack Compose と Material 3 で作られており、デフォルトはダークテーマで、英語とペルシア語（RTL）に対応しています。
 
 📢 Telegram チャンネル：<https://t.me/Clubapp8>
@@ -40,12 +40,14 @@ Jetpack Compose と Material 3 で作られており、デフォルトはダー�
 - **Lantern**：サーバーは自動またはロケーション指定、全トンネルまたはスマートルーティング、広告ブロック、Lantern アカウント（メールとパスワード）でのサインインに対応。使用量と総量をバーで表示し、データを使い切ると通知します（別ルートへの自動切り替えは任意）。新機能のため、問題があればご報告ください。x86_64 では利用できません。
 - **OpenRung**：自動接続、または国やリレーを選択できます。カスタムブローカー、IPv4 優先、一覧の更新間隔を設定可能。単独でも Aether の後段（**Aether → OpenRung**）でも動作します。新機能のため、問題があればご報告ください。x86_64 では利用できません。
 - **2つのモード**：VPN（デバイス全体の通信がトンネルを通ります）またはプロキシのみ（ローカルの SOCKS5 と、オプションの HTTP プロキシ）。VPN / プロキシの切り替えとルートの切り替えは **Settings** にあるため、ホーム画面はすっきりしたままです。
-- **ルートの切り替え**：Aether、Aether → Psiphon、Aether → Tor、Psiphon のみ、Tor のみ、および逆方向のルート（Psiphon → MASQUE、Tor → MASQUE）。
+- **ホーム画面のコアタブ**：1段目は Aether、Aether 2、Psiphon、Tor、2段目は Firefox、OpenRung、Lantern、WARP です。コアを切り替えるには一度切断してください。
+- **OpenRung と Lantern のロケーション選択**：接続ボタンの下のボタンから、国ごとにまとめられた検索可能な一覧を開きます。初期設定は自動選択です。OpenRung では個別のリレーと最近の選択も表示されます。
+- **ルートの切り替え**：Aether、Aether → Psiphon、Aether → Tor、Psiphon のみ、Tor のみ、および逆方向のルート（Psiphon → MASQUE、Tor → MASQUE）。さらに Aether → Firefox、Aether → OpenRung、そして Firefox、OpenRung、Lantern、WARP の単独利用も可能です。
   Aether のプロトコル：MASQUE、WireGuard、WARP-in-MASQUE（Gool）、WARP-in-WARP（Gool classic）、MASQUE-in-MASQUE。Psiphon ではリージョンとモードを選択でき、Tor には **カスタムブリッジ** を含むブリッジのオプションがあります（obfs4 と webtunnel の行を固定サイズのスクロール可能なボックスに入力でき、Telegram ボット @GetBridgesBot からブリッジを取得して貼り付けるボタンもあります）。
 - **スマート再接続**：コアが停止したとき、ping が失敗したとき、またはネットワークが切り替わったとき（Wi-Fi ↔ モバイルデータ）に再接続します。ゲートウェイを新たにスキャンして再試行するか、最後に動作したゲートウェイにすばやく戻ります。
 - **カスタムエンドポイント**：独自のゲートウェイ `IP:port`（外側と内側のホップ）を設定して、スキャンをスキップできます。
 - **プロキシをほかのデバイスと共有**：ホットスポットや USB テザリング経由で、ノートパソコンや別のスマートフォンから SOCKS5 / HTTP プロキシを使えるようにします。*Share SOCKS5 and HTTP* セクションには、接続できるすべてのアドレスが1つのボックスに一覧表示され（タップでコピー）、このスマートフォンでの HTTP とほかのデバイス向けの HTTP をそれぞれ別のスイッチで切り替えられます。
-- **すべてを1つのアドレスで**：*Share everything on one address* を使うと、SOCKS5 と HTTP を1つのポート（デフォルトは `1830`）で提供し、常に接続中のモード（Aether、Aether → Psiphon、Aether → Tor、Psiphon のみ、Tor のみ）の **最終出力** を流します。
+- **すべてを1つのアドレスで**：*Share everything on one address* を使うと、SOCKS5 と HTTP を1つのポート（デフォルトは `1830`）で提供し、常に接続中のモードの **最終出力** を流します。**OpenRung** と **Lantern** のプロキシはこのスマートフォン内でのみ待ち受けるため、他のデバイスと共有する場合はこの機能を使ってください。
 - **スプリットトンネリング**：選択したアプリだけを含める、または除外できます。
 - **ルーティングルール**：ブロックリストとダイレクトリスト（ドメイン、IP、CIDR、ポート）、トンネル内のカスタム DNS、上流プロキシ（`socks5://` または `http://`）。
 - **一時停止と再開**：Stop ボタンはコアを動かしたまま VPN だけをオフにするため、Start ですぐに再開できます。
@@ -70,11 +72,11 @@ Jetpack Compose と Material 3 で作られており、デフォルトはダー�
 ## 仕組み
 
 ```
-VPN mode:    apps -> VpnService (TUN) -> sing-box (gVisor stack) -> SOCKS5 127.0.0.1:1819 -> Aether / Psiphon / Tor -> internet
-Proxy-only:  apps -> SOCKS5 127.0.0.1:1819 (or HTTP 127.0.0.1:1822) -> Aether / Psiphon / Tor -> internet
+VPN mode:    apps -> VpnService (TUN) -> sing-box (gVisor stack) -> SOCKS5 127.0.0.1:1819 -> Aether / Psiphon / Tor / OpenRung / Lantern -> internet
+Proxy-only:  apps -> SOCKS5 127.0.0.1:1819 (or HTTP 127.0.0.1:1822) -> Aether / Psiphon / Tor / OpenRung / Lantern -> internet
 ```
 
-ポート：SOCKS5 は `1819`（変更可能）、Tor は `1820`、Psiphon は `1821`、オプションの HTTP は `1822`（変更可能）、共有の単一アドレスは `1830`（変更可能、デフォルトでは `0.0.0.0` で待ち受け）です。
+ポート：SOCKS5 は `1819`（変更可能）、Tor は `1820`、Psiphon は `1821`、オプションの HTTP は `1822`（変更可能）、共有の単一アドレスは `1830`（変更可能、デフォルトでは `0.0.0.0` で待ち受け）です。OpenRung と Lantern は、SOCKS5 ポート上で SOCKS5 と HTTP の両方を `127.0.0.1` のみに提供します。Aether → OpenRung では、Aether が内部で `1823` を使用します。
 
 **TUN エンジン**（Settings → VPN engine）：
 
@@ -103,6 +105,7 @@ Proxy-only:  apps -> SOCKS5 127.0.0.1:1819 (or HTTP 127.0.0.1:1822) -> Aether / 
 ## 注意事項
 
 - Firefox VPN は非公式のクライアントです。Firefox と Mozilla は Mozilla の商標であり、8 VPN は Mozilla が作成または承認したものではありません。利用が許可されているアカウントのみを使用し、Mozilla の利用規約に従ってください。
+- OpenRung と Lantern は第三者のネットワークであり、8 VPN は各プロジェクトが作成または承認したものではありません。どちらも本アプリでは新機能で、x86_64 では利用できません。
 - Aether は AGPL-3.0 のため、このプロジェクトも AGPL-3.0 です（[LICENSE](LICENSE) を参照）。
 - Firefox VPN コア（clubapp8 の ClubWizard、GPL-3.0、<https://github.com/clubapp8/ClubWizard>）は、ワークフローが専用リポジトリからダウンロードしてビルドします（Android 用ランナー `cmd/fxcore` も含む）。このリポジトリにはコアのコードは含まれません。アプリ内では Settings → Firefox VPN と About にクレジットを表記しています。
 - Aether の商標ポリシーでは、派生製品に独自の名前とブランドを使うよう求めているため、アプリの名前は **8 VPN** とし、コアはクレジットとしてのみ記載しています。

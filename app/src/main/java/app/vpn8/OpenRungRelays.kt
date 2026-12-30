@@ -40,6 +40,13 @@ object OpenRungRelays {
     private fun upstreamArgs(): List<String> =
         if (via?.alive == true) listOf("-upstream", "127.0.0.1:$AETHER_FX_PORT") else emptyList()
 
+    /** While an OpenRung or Lantern connection is up, its local SOCKS port: the broker is reached through it. */
+    private fun tunnelArgs(): List<String> {
+        val s = SettingsStore.current
+        if (Engine.status.value.phase != Phase.CONNECTED || !(s.route.usesOpenRung || s.route.usesLantern)) return emptyList()
+        return listOf("-upstream", "127.0.0.1:${ArgBuilder.exitPort(s)}")
+    }
+
     private fun dir(ctx: Context) = File(ctx.filesDir, "openrung").apply { mkdirs() }
     private fun cache(ctx: Context) = File(dir(ctx), "relays.json")
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("openrung", Context.MODE_PRIVATE)
@@ -112,11 +119,17 @@ object OpenRungRelays {
     /** Fetches a new list. On failure the old cache stays and false is returned. */
     @Synchronized
     fun refresh(ctx: Context): Boolean {
+        // Through the tunnel first, then the way used while disconnected.
+        val tunnel = tunnelArgs()
+        return (tunnel.isNotEmpty() && fetch(ctx, tunnel)) || fetch(ctx, upstreamArgs())
+    }
+
+    private fun fetch(ctx: Context, upstream: List<String>): Boolean {
         val lib = File(ctx.applicationInfo.nativeLibraryDir, "libopenrung.so")
         if (!lib.exists()) return false
         return try {
             val d = dir(ctx)
-            val p = ProcessBuilder(listOf(lib.path, "list", "-data-dir", d.path) + brokerArgs(ctx) + upstreamArgs())
+            val p = ProcessBuilder(listOf(lib.path, "list", "-data-dir", d.path) + brokerArgs(ctx) + upstream)
                 .directory(d).redirectErrorStream(true).apply {
                     environment()["HOME"] = d.path
                     environment()["TMPDIR"] = ctx.cacheDir.path

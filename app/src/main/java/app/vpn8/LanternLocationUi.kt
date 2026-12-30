@@ -189,15 +189,20 @@ private fun LanternLocationScreen(saved: String?, idle: Boolean, onClose: () -> 
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    val st by Engine.status.collectAsStateWithLifecycle()
+    val connected = st.phase == Phase.CONNECTED
+    // Not while connecting or stopping: the core cannot answer then.
+    val canLoad = idle || connected
 
     suspend fun load() {
-        if (busy || !idle) return
+        if (busy || !canLoad) return
         busy = true
         failed = false
         failed = !withContext(Dispatchers.IO) { LanternCore.refresh(ctx) }
         busy = false
     }
-    LaunchedEffect(Unit) { if (cached.isEmpty()) load() }
+    // While connected the running core is asked every time; it costs no network request.
+    LaunchedEffect(st.phase) { if (connected || cached.isEmpty()) load() }
 
     val groups = servers.groupBy { it.countryCode }.toList()
         .map { (cc, list) ->
@@ -217,7 +222,7 @@ private fun LanternLocationScreen(saved: String?, idle: Boolean, onClose: () -> 
                         stringResource(R.string.openrung_location), Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                     )
-                    TextButton(onClick = { scope.launch { load() } }, enabled = idle && !busy) {
+                    TextButton(onClick = { scope.launch { load() } }, enabled = canLoad && !busy) {
                         Text(stringResource(if (busy) R.string.openrung_refreshing else R.string.openrung_refresh))
                     }
                 }

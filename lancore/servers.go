@@ -72,7 +72,7 @@ func emitDataCap(info *account.DataCapInfo) {
 
 // command is one line of JSON that the app writes to stdin of "connect".
 type command struct {
-	Cmd string `json:"cmd"`           // "select"
+	Cmd string `json:"cmd"`           // "select" or "locations"
 	Tag string `json:"tag,omitempty"` // empty or "auto": automatic
 }
 

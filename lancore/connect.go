@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -183,7 +184,17 @@ func connect(ctx context.Context, args []string, input io.Reader) error {
 		}
 		emit("server", fields)
 	}
-	emit("locations", map[string]any{"servers": locationList(b)})
+	// emitLocations reports the server list: when it has changed, or always with force.
+	var sent []location
+	emitLocations := func(force bool) {
+		list := locationList(b)
+		if !force && (len(list) == 0 || slices.Equal(list, sent)) {
+			return
+		}
+		sent = list
+		emit("locations", map[string]any{"servers": list})
+	}
+	emitLocations(true)
 	emitServer()
 	commands := readCommands(ctx, input)
 
@@ -234,10 +245,12 @@ func connect(ctx context.Context, args []string, input io.Reader) error {
 			}
 		case <-ticker.C:
 			emitServer()
+			// The list can be empty at connect time and fill up without a config event.
+			emitLocations(false)
 		case <-serverChanged:
 			emitServer()
 		case <-listChanged:
-			emit("locations", map[string]any{"servers": locationList(b)})
+			emitLocations(false)
 		case info := <-b.DataCapUpdates():
 			if info != nil {
 				spent = info.Exhausted
@@ -255,6 +268,10 @@ func connect(ctx context.Context, args []string, input io.Reader) error {
 				emitDataCap(a.info)
 			}
 		case c := <-commands:
+			if c.Cmd == "locations" { // the location screen was opened
+				emitLocations(true)
+				continue
+			}
 			if c.Cmd != "select" {
 				emit("error", map[string]any{"error": "unknown command"})
 				continue

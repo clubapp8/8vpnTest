@@ -468,6 +468,8 @@ class TunnelService : VpnService() {
                 Engine.status.value = Status(Phase.CONNECTED)
                 Engine.log("Connected via ${s.activeLabel()}")
                 scope.launch { fetchExit(port) }
+                // Have the location list ready before the screen is opened.
+                if (s.route.usesOpenRung) scope.launch(Dispatchers.IO) { OpenRungRelays.refreshIfStale(this@TunnelService) }
                 if (s.route.usesFirefox) scope.launch { pollFxQuota() }
                 val speedJob = scope.launch {
                     // Only measures and shows the speed. It no longer restarts the core: a restart

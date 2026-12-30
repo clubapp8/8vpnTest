@@ -55,6 +55,7 @@ class TunnelService : VpnService() {
     private val notifLock = Any()
     private var stopping = false
     @Volatile private var rescanRequested = false
+    @Volatile private var relocateRequested = false
     @Volatile private var networkChanged = false
     private var netCb: ConnectivityManager.NetworkCallback? = null
     private var lastNet: Network? = null
@@ -100,6 +101,8 @@ class TunnelService : VpnService() {
             ACTION_PAUSE -> pauseVpn()
             ACTION_RESUME -> resumeVpn()
             ACTION_RESCAN -> if (Engine.status.value.phase == Phase.CONNECTED) rescanRequested = true
+            // The OpenRung exit was changed: restart only the core, the VPN interface stays up.
+            ACTION_RELOCATE -> if (job?.isActive == true) relocateRequested = true else stopSelf(startId)
             else -> startSession()
         }
         // STICKY: if the system or the phone maker's battery manager kills the process while the VPN
@@ -212,7 +215,9 @@ class TunnelService : VpnService() {
 
     private suspend fun run(base: Settings) {
         var s = base
-        LocalHost.host = s.localHost()
+        // orcore listens on loopback only; other devices reach it through "share all".
+        LocalHost.host = if (s.route.usesOpenRung) "127.0.0.1" else s.localHost()
+        if (s.route.usesOpenRung && (s.socksShare || s.httpShare)) Engine.log("OpenRung: SOCKS/HTTP sharing is not available, use \"share all\"")
         val port = ArgBuilder.exitPort(s)
         curPort = port
         var failures = 0
@@ -232,8 +237,8 @@ class TunnelService : VpnService() {
             add(s.socksPort)
             if (s.route.usesPsiphon && s.route != Route.PSIPHON_ONLY) add(PSIPHON_PORT)
             if (s.route.usesTor && s.route != Route.TOR_ONLY) add(TOR_PORT)
-            if (s.httpActive && !s.route.usesFirefox && !s.route.usesWarp) add(s.httpPort)
-            if (s.route == Route.AETHER_FIREFOX || (s.route == Route.FIREFOX && s.fxFallback)) add(AETHER_FX_PORT)
+            if (s.httpActive && !s.route.usesFirefox && !s.route.usesWarp && !s.route.usesOpenRung) add(s.httpPort)
+            if (s.route == Route.AETHER_FIREFOX || s.route == Route.AETHER_OPENRUNG || (s.route == Route.FIREFOX && s.fxFallback)) add(AETHER_FX_PORT)
         }.distinct()
         val busy = withContext(Dispatchers.IO) { ports.firstOrNull { portOpen(it) } }
         if (busy != null) {
@@ -300,6 +305,11 @@ class TunnelService : VpnService() {
                     delay(s.retryMs())
                     continue
                 }
+                if (relocateRequested) {
+                    Engine.log("OpenRung: location changed, reconnecting")
+                    stopCore()
+                    continue
+                }
                 if (rescanRequested) {
                     Engine.lastReason.value = getString(R.string.reason_rescan)
                     rescanRequested = false
@@ -331,6 +341,13 @@ class TunnelService : VpnService() {
                     finish(fatal)
                     return
                 }
+                // The attempt was cut short by a new location: not a failure.
+                if (relocateRequested) {
+                    failures = 0
+                    cycle = 0
+                    stopCore()
+                    continue
+                }
                 failures++
                 Engine.lastReason.value = getString(R.string.reason_start, attempt)
                 if (s.route.usesPsiphon && (core as? CoreProcess)?.datastoreFailed == true) {
@@ -352,7 +369,9 @@ class TunnelService : VpnService() {
                         cycle = 1
                         Engine.log("Still offline. The VPN stays on and keeps trying every 20 s")
                         stopCore()
-                        delay(20_000)
+                        // A new location ends the wait early.
+                        var waited = 0
+                        while (waited < 20_000 && !relocateRequested) { delay(500); waited += 500 }
                     }
                     Engine.log("No luck. Dropping everything and starting over with a fresh scan")
                 }
@@ -404,6 +423,8 @@ class TunnelService : VpnService() {
 
     private suspend fun startCore(s: Settings, port: Int, fresh: Boolean): Boolean {
         if (s.route == Route.WARP) return startWarp(s, port, fresh)
+        if (s.route == Route.OPENRUNG) return startOpenRung(port)
+        if (s.route == Route.AETHER_OPENRUNG) return startChainedOpenRung(s, port, fresh)
         if (s.route == Route.FIREFOX) {
             if (!fxChained) {
                 if (startFirefox(s, port)) return true
@@ -444,6 +465,66 @@ class TunnelService : VpnService() {
                 Engine.log("WARP: ready on port $port")
                 return true
             }
+            delay(300)
+        }
+        return false
+    }
+
+    /** Aether first, on its own loopback port; orcore then reaches the broker and the relays through it. */
+    private suspend fun startChainedOpenRung(s: Settings, port: Int, fresh: Boolean): Boolean {
+        // Also cleared here: if Aether fails, an old request must not keep the attempt from being counted.
+        relocateRequested = false
+        // Do not spend minutes on Aether when the OpenRung core is not in this build.
+        if (!OpenRungCore(this).available) { fxFatal = getString(R.string.openrung_err_missing); return false }
+        val inner = s.copy(
+            route = Route.AETHER, socksPort = AETHER_FX_PORT,
+            socksShare = false, httpEnabled = false, httpShare = false
+        )
+        if (!startAether(inner, AETHER_FX_PORT, fresh)) return false
+        val aether = core ?: return false
+        OpenRungRelays.via = aether
+        Engine.log("Aether is up, starting OpenRung behind it")
+        return startOpenRung(port, parent = aether)
+    }
+
+    /** OpenRung: ready once orcore reports "connected". [parent] = the Aether it goes through. */
+    private suspend fun startOpenRung(port: Int, parent: CoreHandle? = null): Boolean {
+        // A chained start must not kill the Aether that was just started.
+        if (parent == null) withContext(Dispatchers.IO) { Leftovers.kill() }
+        // Cleared before the choice is read, so a change made from here on is not lost.
+        relocateRequested = false
+        val choice = withContext(Dispatchers.IO) {
+            if (OpenRungRelays.choice(this@TunnelService).relayId.isNotEmpty()) OpenRungRelays.refreshIfStale(this@TunnelService)
+            OpenRungRelays.resolve(this@TunnelService)
+        }
+        val first = OpenRungCore(this)
+        var ok = runOpenRung(first, port, choice, parent)
+        // The chosen relay does not answer: stay in its country.
+        if (!ok && !relocateRequested && choice.relayId.isNotEmpty() && choice.country.isNotEmpty() && currentCoroutineContext().isActive) {
+            Engine.log("OpenRung: relay unavailable, trying ${choice.country}")
+            // Only orcore is stopped; Aether stays up.
+            withContext(Dispatchers.IO) { first.stop(3000L) }
+            ok = runOpenRung(OpenRungCore(this), port, choice.copy(relayId = ""), parent)
+        }
+        if (ok) OpenRungRelays.addRecent(this, choice)
+        return ok
+    }
+
+    private suspend fun runOpenRung(c: OpenRungCore, port: Int, choice: OrChoice, parent: CoreHandle?): Boolean {
+        if (parent == null) withContext(Dispatchers.IO) { Leftovers.kill() }
+        fxFatal = null
+        if (!c.available) { fxFatal = getString(R.string.openrung_err_missing); return false }
+        core = if (parent != null) ChainCore(parent, c) else c
+        try {
+            withContext(Dispatchers.IO) { c.start(port, choice, upstream = parent?.let { "127.0.0.1:$AETHER_FX_PORT" }) }
+        } catch (e: Exception) {
+            Engine.log("Could not start the OpenRung core: ${e.message}")
+            return false
+        }
+        val deadline = SystemClock.elapsedRealtime() + 120_000L
+        while (currentCoroutineContext().isActive && SystemClock.elapsedRealtime() < deadline) {
+            if (!c.alive || parent?.alive == false || relocateRequested) return false
+            if (c.ready && withContext(Dispatchers.IO) { portOpen(port) }) return true
             delay(300)
         }
         return false
@@ -621,13 +702,14 @@ class TunnelService : VpnService() {
         // link is noticed after about 2 x 12 s), at least 10 s between probes, and data that arrived
         // in the last 20 s counts as proof that the link is alive. The failure limit is its own setting.
         val fx = s.route.usesFirefox
-        val timeout = if (slow) 25_000 else if (fx) 12_000 else 8_000
+        // OpenRung moves to another relay by itself, so it gets the same patience as Firefox VPN.
+        val timeout = if (slow) 25_000 else if (fx || s.route.usesOpenRung) 12_000 else 8_000
         val limit = if (slow) maxOf(s.pingLimit(), 5) else s.pingLimit()
-        val ticks = (if (slow) maxOf(s.pingEverySec(), 8) else if (fx) maxOf(s.pingEverySec(), 10) else s.pingEverySec()) * 2
-        val aliveWindowMs = if (slow || fx) 20_000L else 0L
+        val ticks = (if (slow) maxOf(s.pingEverySec(), 8) else if (fx || s.route.usesOpenRung) maxOf(s.pingEverySec(), 10) else s.pingEverySec()) * 2
+        val aliveWindowMs = if (slow || fx || s.route.usesOpenRung) 20_000L else 0L
         var fails = 0
         while (currentCoroutineContext().isActive) {
-            if (rescanRequested || networkChanged) return
+            if (rescanRequested || networkChanged || relocateRequested) return
             if (core?.alive != true) {
                 Engine.log("Core is not running anymore")
                 Engine.lastReason.value = getString(R.string.reason_core)
@@ -637,7 +719,7 @@ class TunnelService : VpnService() {
                 Socks.httpGet(port, "cp.cloudflare.com", "/generate_204", timeout)
                     ?: Socks.httpGet(port, "www.gstatic.com", "/generate_204", timeout)
             }
-            if (networkChanged) return
+            if (networkChanged || relocateRequested) return
             val now = SystemClock.elapsedRealtime()
             val recentData = Engine.rxBps.value > 0 || (aliveWindowMs > 0 && now - lastRxAt < aliveWindowMs)
             if (r != null) {
@@ -658,7 +740,7 @@ class TunnelService : VpnService() {
             }
             // Wait between probes, but react to a rescan request or a network change within half a second.
             repeat(ticks) {
-                if (rescanRequested || networkChanged) return
+                if (rescanRequested || networkChanged || relocateRequested) return
                 delay(500)
             }
         }
@@ -806,7 +888,7 @@ class TunnelService : VpnService() {
         // so the TUN keeps real resolver addresses and no fake-address mode is needed.
         val useSb = s.tunEngine == "singbox" && SingBox.available
         if (s.tunEngine == "singbox" && !useSb) Engine.log("sing-box library is not in this build, using hev-socks5-tunnel")
-        val remoteDns = !useSb && (s.route.slow || s.route.usesFirefox || s.route.usesWarp || s.tunEngine == "hev-tcp")
+        val remoteDns = !useSb && (s.route.slow || s.route.usesFirefox || s.route.usesWarp || s.route.usesOpenRung || s.tunEngine == "hev-tcp")
         val v6 = s.ipVersion != "4" && !s.route.slow && !remoteDns
         if (v6) {
             b.addAddress("fc00::1", 128)
@@ -1156,6 +1238,7 @@ class TunnelService : VpnService() {
         const val ACTION_RESCAN = "app.vpn8.RESCAN"
         const val ACTION_PAUSE = "app.vpn8.PAUSE"
         const val ACTION_RESUME = "app.vpn8.RESUME"
+        const val ACTION_RELOCATE = "app.vpn8.RELOCATE"
         private const val SLOW_BPS = 150_000L // below ~150 KB/s the link is treated as unusable
 
         fun pause(ctx: Context) {
@@ -1168,6 +1251,10 @@ class TunnelService : VpnService() {
 
         fun rescan(ctx: Context) {
             ctx.startService(Intent(ctx, TunnelService::class.java).setAction(ACTION_RESCAN))
+        }
+
+        fun relocate(ctx: Context) {
+            ctx.startService(Intent(ctx, TunnelService::class.java).setAction(ACTION_RELOCATE))
         }
 
         fun start(ctx: Context) {

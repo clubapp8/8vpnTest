@@ -401,4 +401,30 @@
     <string name="warp_engine_aether">Aether (same as ZedSecure)</string>
     <string name="warp_engine_hint">Aether is the default: it registers its own WARP device and runs the same MASQUE settings ZedSecure uses (base name www.chess.com). The Go core is an alternative and needs its own device.</string>
     <string name="warp_tcp_only">TCP only (no UDP or QUIC). SOCKS5 only, no HTTP proxy.</string>
+    <string name="warp_all_settings">All WARP settings</string>
+    <string name="core_openrung" translatable="false">OpenRung</string>
+    <string name="openrung_hint">Connects through OpenRung volunteer relays. Choose a location under the connect button, or leave it automatic.</string>
+    <string name="openrung_via_aether_hint">Aether connects first, then OpenRung goes through it. Use this when OpenRung cannot connect directly. Choose the exit location under the connect button.</string>
+    <string name="openrung_err_missing">The OpenRung core is not included in this build.</string>
+    <string name="openrung_location">Choose location</string>
+    <string name="openrung_relay">Selected relay</string>
+    <string name="openrung_refresh">Refresh</string>
+    <string name="openrung_refreshing">Refreshing…</string>
+    <string name="openrung_list_failed">Could not get the relay list. Try again.</string>
+    <string name="openrung_recents">Recent</string>
+    <string name="openrung_countries">Countries</string>
+    <string name="openrung_any_relay">Any relay in this country</string>
+    <string name="openrung_broker">Custom broker</string>
+    <string name="openrung_broker_hint">Empty = built-in brokers. A custom one is tried first. Applies from the next connection.</string>
+    <string name="openrung_broker_invalid">Enter a full https:// address.</string>
+    <string name="openrung_ip">Relay address</string>
+    <string name="openrung_ip_auto">Automatic</string>
+    <string name="openrung_ip_v4">IPv4 first</string>
+    <string name="openrung_ip_hint">IPv4 first: use this if connections over IPv6 fail on your network.</string>
+    <string name="openrung_interval">Refresh the relay list every</string>
+    <string name="openrung_interval_6h">6 hours</string>
+    <string name="openrung_interval_1d">1 day</string>
+    <string name="openrung_interval_3d">3 days</string>
+    <string name="openrung_interval_7d">7 days</string>
+    <string name="openrung_reset">Reset OpenRung settings</string>
 </resources>

@@ -14,7 +14,7 @@ const val PSIPHON_PORT = 1821
 const val DEFAULT_MAX_TRIES = 3
 const val DEFAULT_RETRY_DELAY_MS = 1000
 
-enum class Family { AETHER, PSIPHON, TOR, FIREFOX, WARP }
+enum class Family { AETHER, PSIPHON, TOR, FIREFOX, WARP, OPENRUNG }
 
 enum class Route(val family: Family) {
     AETHER(Family.AETHER),
@@ -22,6 +22,8 @@ enum class Route(val family: Family) {
     AETHER_TOR(Family.AETHER),
     /** Aether first, Firefox VPN as the exit: Mozilla is reached through Aether. */
     AETHER_FIREFOX(Family.AETHER),
+    /** Aether first, then OpenRung: the broker and the relays are reached through Aether. */
+    AETHER_OPENRUNG(Family.AETHER),
     PSIPHON_ONLY(Family.PSIPHON),
     PSIPHON_REVERSE(Family.PSIPHON),
     TOR_ONLY(Family.TOR),
@@ -29,11 +31,14 @@ enum class Route(val family: Family) {
     /** Firefox VPN (Mozilla's servers): its own core, never chained with another one. */
     FIREFOX(Family.FIREFOX),
     /** WARP over MASQUE (warpcore): its own core, never chained. TCP only. */
-    WARP(Family.WARP);
+    WARP(Family.WARP),
+    /** OpenRung volunteer relays (orcore + sing-box) on their own. */
+    OPENRUNG(Family.OPENRUNG);
 
     val usesPsiphon get() = this == AETHER_PSIPHON || this == PSIPHON_ONLY || this == PSIPHON_REVERSE
     val usesFirefox get() = this == FIREFOX || this == AETHER_FIREFOX
     val usesWarp get() = this == WARP
+    val usesOpenRung get() = this == OPENRUNG || this == AETHER_OPENRUNG
     val usesTor get() = this == AETHER_TOR || this == TOR_ONLY || this == TOR_REVERSE
     val noWarp get() = this == PSIPHON_ONLY || this == TOR_ONLY
     val reverse get() = this == PSIPHON_REVERSE || this == TOR_REVERSE
@@ -114,7 +119,7 @@ private fun Settings.fxModeLabel(): String = when (fxMode) {
     else -> "Auto"
 }
 
-/** Internal SOCKS5 port of Aether when it feeds the Firefox core (Aether → Firefox). Loopback only. */
+/** Internal SOCKS5 port of Aether when it feeds another core (Aether → Firefox, Aether → OpenRung). Loopback only. */
 const val AETHER_FX_PORT = 1823
 
 /** What the Firefox core's -country flag gets: "" = recommended, "fastest", or a country code. */
@@ -193,6 +198,8 @@ fun Settings.activeLabel(): String = when (route) {
     Route.AETHER_FIREFOX -> "${protocol.label} → Firefox · " + fxModeLabel()
     Route.FIREFOX -> "Firefox VPN · " + fxModeLabel()
     Route.WARP -> "WARP · MASQUE"
+    Route.OPENRUNG -> "OpenRung"
+    Route.AETHER_OPENRUNG -> "${protocol.label} → OpenRung"
 }
 
 object SettingsStore {

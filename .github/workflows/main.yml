@@ -301,6 +301,142 @@ jobs:
           path: stage/jni
           if-no-files-found: error
 
+  # OpenRung core (orcore/). Built and packaged; the app starts using it in the next stages.
+  orcore:
+    name: OpenRung core (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { abi: arm64-v8a,   goarch: arm64, goarm: "" }
+          - { abi: armeabi-v7a, goarch: arm,   goarm: "7" }
+          - { abi: x86_64,      goarch: amd64, goarm: "" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+
+      # Adds the go.sum lines of the modules that "connect" brought in.
+      - name: Resolve modules
+        working-directory: orcore
+        run: go mod tidy
+
+      # The tests run on the runner itself, so once is enough.
+      - name: Vet and test
+        if: matrix.abi == 'arm64-v8a'
+        working-directory: orcore
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+          # connectcore/ is a module of its own, so ./... leaves it out.
+          go vet github.com/openrung/openrung/connectcore
+          go test -count=1 github.com/openrung/openrung/connectcore
+
+      # A static Linux binary shipped as lib*.so, like the WARP core.
+      - name: Build libopenrung.so
+        working-directory: orcore
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+          go build -trimpath -ldflags "-s -w -buildid=" \
+            -o "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}/libopenrung.so" .
+          ls -l "$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orcore-${{ matrix.abi }}
+          path: stage/jni
+          if-no-files-found: error
+
+  # The sing-box executable that orcore runs, shipped as libsingbox.so. It is built for Android
+  # (not Linux), so that it copes with the limits an app process has on network interfaces.
+  singbox:
+    name: sing-box core (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { abi: arm64-v8a,   goarch: arm64, goarm: "",  clang: aarch64-linux-android23-clang }
+          - { abi: armeabi-v7a, goarch: arm,   goarm: "7", clang: armv7a-linux-androideabi23-clang }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout sing-box
+        uses: actions/checkout@v4
+        with:
+          repository: SagerNet/sing-box
+          ref: ${{ env.SINGBOX_REF }}
+          path: sing-box
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+
+      - name: Install Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28
+
+      - name: Build libsingbox.so
+        working-directory: sing-box
+        env:
+          NDK: ${{ steps.ndk.outputs.ndk-path }}
+          GOARCH_TARGET: ${{ matrix.goarch }}
+          GOARM_TARGET: ${{ matrix.goarm }}
+          CLANG: ${{ matrix.clang }}
+        run: |
+          version="${SINGBOX_REF#v}"
+          flags="-X github.com/sagernet/sing-box/constant.Version=${version} -s -w -buildid= -checklinkname=0"
+          tags="with_utls,badlinkname,tfogo_checklinkname0"
+          out="$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+          mkdir -p "$out"
+          CGO_ENABLED=1 GOOS=android GOARCH="$GOARCH_TARGET" GOARM="$GOARM_TARGET" \
+            CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG" \
+            go build -trimpath -buildvcs=false -tags "$tags" -ldflags "$flags" \
+            -o "$out/libsingbox.so" ./cmd/sing-box
+          ls -l "$out"
+          # A copy for the runner, to check the config below.
+          if [ "${{ matrix.abi }}" = "arm64-v8a" ]; then
+            CGO_ENABLED=0 go build -tags "$tags" -ldflags "$flags" -o "$RUNNER_TEMP/sing-box" ./cmd/sing-box
+          fi
+
+      - uses: actions/setup-go@v5
+        if: matrix.abi == 'arm64-v8a'
+        with:
+          go-version: "1.26"
+          cache: false
+
+      # The config that orcore generates must be accepted by this sing-box version.
+      - name: Check the generated config
+        if: matrix.abi == 'arm64-v8a'
+        working-directory: orcore
+        run: |
+          go mod tidy
+          ORCORE_SAMPLE_CONFIG="$RUNNER_TEMP/sample.json" go test -count=1 -run '^TestAppConfig$' .
+          "$RUNNER_TEMP/sing-box" check -c "$RUNNER_TEMP/sample.json"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: singbox-${{ matrix.abi }}
+          path: stage/jni
+          if-no-files-found: error
+
   libbox:
     name: sing-box library (libbox)
     runs-on: ubuntu-latest
@@ -362,7 +498,7 @@ jobs:
 
   apk:
     name: Build APKs
-    needs: [native, fxcore, warpcore, libbox]
+    needs: [native, fxcore, warpcore, orcore, singbox, libbox]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -374,7 +510,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: "{native,fxcore,warpcore}-*"
+          pattern: "{native,fxcore,warpcore,orcore,singbox}-*"
           path: app/src/main/jniLibs
           merge-multiple: true
 
@@ -383,7 +519,7 @@ jobs:
           find app/src/main/jniLibs -type f | sort
           missing=0
           for abi in arm64-v8a armeabi-v7a; do
-            for lib in libwarpcore.so libfxcore.so; do
+            for lib in libwarpcore.so libfxcore.so libopenrung.so libsingbox.so; do
               if [ ! -f "app/src/main/jniLibs/$abi/$lib" ]; then
                 echo "::error::app/src/main/jniLibs/$abi/$lib is missing"
                 missing=1
@@ -460,10 +596,15 @@ jobs:
           path: out/8VPN-universal.apk
           if-no-files-found: error
 
-      - name: Publish release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      # A v* tag push publishes that tag. A push to main/master or a manual run on them uploads the APKs
+      # to a DRAFT release "build-<run>": only the repository's writers see it until it is published by hand.
+      - name: Upload APKs to a release
+        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          draft: ${{ !startsWith(github.ref, 'refs/tags/v') }}
           body_path: RELEASE_NOTES.md
           fail_on_unmatched_files: true
           files: out/*.apk

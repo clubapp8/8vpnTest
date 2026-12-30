@@ -393,4 +393,30 @@
     <string name="warp_engine_aether">Aether (مثل ZedSecure)</string>
     <string name="warp_engine_hint">Aether پیش‌فرض است: دستگاه WARP خودش را ثبت می‌کند و همان تنظیمات MASQUE را که ZedSecure دارد اجرا می‌کند (نام پایه‌ی www.chess.com). هسته‌ی Go یک گزینه‌ی دیگر است و دستگاه جدا می‌خواهد.</string>
     <string name="warp_tcp_only">فقط TCP (بدون UDP و QUIC). فقط SOCKS5، بدون پروکسی HTTP.</string>
+    <string name="warp_all_settings">همه‌ی تنظیمات WARP</string>
+    <string name="core_openrung" translatable="false">OpenRung</string>
+    <string name="openrung_hint">اتصال از طریق رله‌های داوطلب OpenRung. لوکیشن را زیر دکمه‌ی اتصال انتخاب کنید یا خودکار بگذارید.</string>
+    <string name="openrung_via_aether_hint">اول Aether وصل می‌شود و بعد OpenRung از داخل آن رد می‌شود. وقتی OpenRung مستقیم وصل نمی‌شود از این مسیر استفاده کنید. لوکیشن خروجی را زیر دکمه‌ی اتصال انتخاب کنید.</string>
+    <string name="openrung_err_missing">هسته‌ی OpenRung در این نسخه وجود ندارد.</string>
+    <string name="openrung_location">انتخاب لوکیشن</string>
+    <string name="openrung_relay">رله‌ی انتخابی</string>
+    <string name="openrung_refresh">تازه‌سازی</string>
+    <string name="openrung_refreshing">در حال دریافت…</string>
+    <string name="openrung_list_failed">فهرست رله‌ها دریافت نشد. دوباره امتحان کنید.</string>
+    <string name="openrung_recents">آخرین استفاده‌ها</string>
+    <string name="openrung_countries">کشورها</string>
+    <string name="openrung_any_relay">هر رله‌ای در این کشور</string>
+    <string name="openrung_broker">Broker سفارشی</string>
+    <string name="openrung_broker_hint">خالی = Brokerهای پیش‌فرض. آدرس سفارشی اول امتحان می‌شود. از اتصال بعدی اعمال می‌شود.</string>
+    <string name="openrung_broker_invalid">آدرس کامل با https:// وارد کنید.</string>
+    <string name="openrung_ip">آدرس رله</string>
+    <string name="openrung_ip_auto">خودکار</string>
+    <string name="openrung_ip_v4">اولویت با IPv4</string>
+    <string name="openrung_ip_hint">اگر در شبکه‌ی شما اتصال با IPv6 برقرار نمی‌شود، اولویت با IPv4 را انتخاب کنید.</string>
+    <string name="openrung_interval">فاصله‌ی تازه‌سازی فهرست رله‌ها</string>
+    <string name="openrung_interval_6h">۶ ساعت</string>
+    <string name="openrung_interval_1d">۱ روز</string>
+    <string name="openrung_interval_3d">۳ روز</string>
+    <string name="openrung_interval_7d">۷ روز</string>
+    <string name="openrung_reset">بازنشانی تنظیمات OpenRung</string>
 </resources>

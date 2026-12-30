@@ -33,7 +33,7 @@ fun WarpNoIdentityCard() {
     }
 }
 
-/** The WARP tab on Home: device state, optional gateway and SNI, reset. */
+/** Every WARP option (Settings → WARP): engine, transport, gateway, SNI, TLS options, scan, reset. */
 @Composable
 fun WarpPanel(enabled: Boolean) {
     val deviceRegistered by WarpStore.registered.collectAsState()
@@ -53,9 +53,7 @@ fun WarpPanel(enabled: Boolean) {
     }
     Hint(stringResource(R.string.warp_engine_hint))
     if (engine == "go") Hint(stringResource(if (registered) R.string.warp_ready else R.string.warp_err_no_identity), error = !registered)
-    Field(stringResource(R.string.transport)) {
-        Chips(listOf("h2" to "HTTP/2 (TCP)", "h3" to "HTTP/3 (QUIC)", "auto" to "Auto"), transport, enabled) { v -> WarpStore.setTransport(v) }
-    }
+    WarpTransportField(transport, enabled)
     TextRow(
         stringResource(R.string.warp_endpoint), endpoint, stringResource(R.string.warp_endpoint_hint),
         isError = !WarpStore.endpointOk(endpoint)
@@ -74,13 +72,7 @@ fun WarpPanel(enabled: Boolean) {
     SwitchRow(stringResource(R.string.warp_ech), ech) { v -> if (enabled) WarpStore.setEch(v) }
     if (ech) Hint(stringResource(R.string.warp_ech_hint))
     SwitchRow(stringResource(R.string.warp_fragment), fragment) { v -> if (enabled) WarpStore.setFragment(v) }
-    Field(stringResource(R.string.warp_scan)) {
-        Chips(
-            if (engine == "go") listOf("balanced" to "Balanced", "turbo" to "Turbo", "thorough" to "Thorough", "off" to "Off")
-            else listOf("balanced" to "Balanced", "turbo" to "Turbo", "thorough" to "Thorough", "verified" to "Verified", "ironclad" to "Ironclad"),
-            scan, enabled
-        ) { v -> WarpStore.setScan(v) }
-    }
+    WarpScanField(scan, engine, enabled)
     Field(stringResource(R.string.warp_opener)) {
         Chips(
             if (engine == "go") listOf("off" to "Off", "stun" to "STUN", "noise" to "Noise", "quic-v2" to "QUIC v2")
@@ -93,4 +85,36 @@ fun WarpPanel(enabled: Boolean) {
     }
     if (engine == "go" && deviceRegistered && enabled) ActionRow(Ico.LOCK, stringResource(R.string.warp_reset), danger = true) { WarpStore.reset() }
     if (engine == "go") Hint(stringResource(R.string.warp_tcp_only))
+}
+
+/** The few WARP options that stay under the connect button; the rest is in Settings. */
+@Composable
+fun WarpQuickPanel(enabled: Boolean, openAll: () -> Unit) {
+    val registered by WarpStore.registered.collectAsState()
+    val engine by WarpStore.engine.collectAsState()
+    val transport by WarpStore.transport.collectAsState()
+    val scan by WarpStore.scan.collectAsState()
+    // Without a device, the card above (WarpNoIdentityCard) offers to register one.
+    if (engine == "go" && registered) Hint(stringResource(R.string.warp_ready))
+    WarpTransportField(transport, enabled)
+    WarpScanField(scan, engine, enabled)
+    ActionRow(Ico.SETTINGS, stringResource(R.string.warp_all_settings), onClick = openAll)
+}
+
+@Composable
+private fun WarpTransportField(transport: String, enabled: Boolean) {
+    Field(stringResource(R.string.transport)) {
+        Chips(listOf("h2" to "HTTP/2 (TCP)", "h3" to "HTTP/3 (QUIC)", "auto" to "Auto"), transport, enabled) { v -> WarpStore.setTransport(v) }
+    }
+}
+
+@Composable
+private fun WarpScanField(scan: String, engine: String, enabled: Boolean) {
+    Field(stringResource(R.string.warp_scan)) {
+        Chips(
+            if (engine == "go") listOf("balanced" to "Balanced", "turbo" to "Turbo", "thorough" to "Thorough", "off" to "Off")
+            else listOf("balanced" to "Balanced", "turbo" to "Turbo", "thorough" to "Thorough", "verified" to "Verified", "ironclad" to "Ironclad"),
+            scan, enabled
+        ) { v -> WarpStore.setScan(v) }
+    }
 }

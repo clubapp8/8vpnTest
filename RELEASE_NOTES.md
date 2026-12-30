@@ -1,3 +1,13 @@
+### New route: Aether → OpenRung
+
+- Aether connects first; OpenRung then reaches its broker and relays through it. Choose it under Aether → Route.
+- New and untested on devices: please report problems.
+
+### مسیر جدید: Aether → OpenRung
+
+- اول Aether وصل می‌شود و بعد OpenRung از داخل آن به broker و رله‌ها می‌رسد. از بخش Aether ← مسیر انتخابش کنید.
+- جدید است و روی دستگاه تست نشده؛ مشکل‌ها را گزارش کنید.
+
 ### WARP · MASQUE core completed
 
 - `warpcore` now has TLS fingerprints for HTTP/2 (Chrome, Firefox, Safari, iOS, Edge), ECH, ClientHello fragmentation, an automatic server-name list, a gateway scan with quick reconnect, a data check before the tunnel counts as up, health checks, re-registration on 401/403, SOCKS5 UDP ASSOCIATE and an optional HTTP proxy.

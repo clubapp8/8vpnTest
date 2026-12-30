@@ -257,6 +257,29 @@ fun SettingsScreen(
                 Hint(stringResource(R.string.fx_http_note))
             }
 
+            // ---- WARP
+            val warpView = remember { BringIntoViewRequester() }
+            LaunchedEffect(Unit) {
+                if (jump == "warp") {
+                    kotlinx.coroutines.delay(250) // let the section open first
+                    warpView.bringIntoView()
+                }
+            }
+            Column(Modifier.bringIntoViewRequester(warpView)) {
+                CollapsibleGroup(stringResource(R.string.core_warp), open == "warp", { toggle("warp") }) {
+                    val warpDevice by WarpStore.registered.collectAsStateWithLifecycle()
+                    val warpEngine by WarpStore.engine.collectAsStateWithLifecycle()
+                    if (warpEngine == "go" && !warpDevice) WarpNoIdentityCard()
+                    WarpPanel(idle)
+                    if (!idle) Hint(stringResource(R.string.locked_hint))
+                }
+            }
+
+            // ---- OpenRung
+            CollapsibleGroup(stringResource(R.string.core_openrung), open == "openrung", { toggle("openrung") }) {
+                OpenRungPanel()
+            }
+
             // ---- Psiphon
             CollapsibleGroup(stringResource(R.string.sec_psiphon), open == "psiphon", { toggle("psiphon") }) {
                 RegionButton(s, true) { regionDialog = true }
@@ -427,7 +450,7 @@ fun AddrBox(ctx: Context, title: String, lines: List<Pair<String, String>>, stat
 fun ShareBox(s: Settings, phase: Phase) {
     val ctx = LocalContext.current
     val exitPort = ArgBuilder.exitPort(s)
-    val httpPortEff = if (s.route.usesFirefox) exitPort else s.httpPort
+    val httpPortEff = if (s.route.usesFirefox || s.route.usesOpenRung) exitPort else s.httpPort
     val socksAll = Hosts.clean(s.socksHost) == "0.0.0.0"
     val httpAll = Hosts.clean(s.httpHost) == "0.0.0.0"
     val socksLocalOk = !s.socksShare || socksAll

@@ -246,6 +246,13 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             )
         }
 
+        if (s.route.usesOpenRung) {
+            Spacer(Modifier.height(10.dp))
+            OpenRungLocationButton(enabled = st.phase != Phase.STOPPING) {
+                if (!idle) TunnelService.relocate(ctx)
+            }
+        }
+
         // ---- Stats
         Spacer(Modifier.height(18.dp))
         AppCard {
@@ -261,7 +268,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             AppCard {
                 Text(
                     stringResource(R.string.proxy_info, "127.0.0.1:${s.socksPort}") +
-                        if (s.httpActive) "   " + stringResource(R.string.http_info, "127.0.0.1:${if (s.route.usesFirefox) s.socksPort else s.httpPort}") else "",
+                        if (s.httpActive) "   " + stringResource(R.string.http_info, "127.0.0.1:${if (s.route.usesFirefox || s.route.usesOpenRung) s.socksPort else s.httpPort}") else "",
                     modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace
                 )
             }
@@ -306,25 +313,30 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
         Spacer(Modifier.height(14.dp))
         AppCard(Modifier.animateContentSize()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Segmented(
-                    listOf(
-                        Family.AETHER to stringResource(R.string.core_aether),
-                        Family.PSIPHON to stringResource(R.string.core_psiphon),
-                        Family.TOR to stringResource(R.string.core_tor),
-                        Family.FIREFOX to stringResource(R.string.core_firefox),
-                        Family.WARP to stringResource(R.string.core_warp)
-                    ),
-                    if (!idle && fxPeek) Family.FIREFOX else s.route.family, idle,
-                    // While connected only two tabs work: Firefox (shows the account button) and the
-                    // route that is connected right now (leaves the Firefox view again).
-                    alwaysEnabled = setOf(Family.FIREFOX, s.route.family)
-                ) { fam ->
+                // Two rows of cores: the four first ones, then the added ones below them.
+                val selectedFamily = if (!idle && fxPeek) Family.FIREFOX else s.route.family
+                // While connected only two tabs work: Firefox (shows the account button) and the
+                // route that is connected right now (leaves the Firefox view again).
+                val stillEnabled = setOf(Family.FIREFOX, s.route.family)
+                val pickFamily: (Family) -> Unit = { fam ->
                     if (!idle) {
                         if (fam == Family.FIREFOX && s.route.family != Family.FIREFOX) fxPeek = !fxPeek
                         else if (fam == s.route.family) fxPeek = false
                     } else if (s.route.family != fam) up {
-                        it.copy(route = when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP })
+                        it.copy(route = when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP; Family.OPENRUNG -> Route.OPENRUNG })
                     }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Segmented(
+                        listOf(
+                            Family.AETHER to stringResource(R.string.core_aether),
+                            Family.PSIPHON to stringResource(R.string.core_psiphon),
+                            Family.TOR to stringResource(R.string.core_tor),
+                            Family.FIREFOX to stringResource(R.string.core_firefox)
+                        ),
+                        selectedFamily, idle, stillEnabled, pickFamily
+                    )
+                    Segmented(listOf(Family.WARP to stringResource(R.string.core_warp), Family.OPENRUNG to stringResource(R.string.core_openrung)), selectedFamily, idle, stillEnabled, pickFamily)
                 }
                 val summary = s.activeLabel()
                 val chevron by animateFloatAsState(if (panelShown) 180f else 0f, label = "chev")
@@ -346,15 +358,15 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                 if (s.route.family == Family.AETHER && (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM)) {
                     SniCustomQuick(s, idle)
                 }
-                // Not on plain Aether (Route.AETHER): there the filter has no effect, so the switch is hidden. It stays on the chained Aether routes.
-                if (s.route.family == Family.AETHER && s.route != Route.AETHER) ExitFilterQuick(s, idle)
+                // Not on plain Aether (Route.AETHER): there the filter has no effect, so the switch is hidden. Same for Aether → OpenRung (the exit is the relay).
+                if (s.route.family == Family.AETHER && s.route != Route.AETHER && !s.route.usesOpenRung) ExitFilterQuick(s, idle)
                 // Connected: the options above are locked, but adding a Firefox account must stay possible
                 // (Mozilla is filtered on many networks, so the account is made while another core is on).
                 // It shows when Firefox is the route, or when the person taps the Firefox tab.
                 if (!idle && (s.route.usesFirefox || fxPeek)) FxAccountRow(openFxAccount)
                 if (panelShown) {
                     Column(Modifier.padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FamilyPanel(s.route.family, s, idle, openFxAccount)
+                        FamilyPanel(s.route.family, s, idle, openFxAccount, openSettings)
                     }
                 }
             }
@@ -397,19 +409,21 @@ private fun Stat(ico: Ico, label: String, value: String, modifier: Modifier = Mo
 }
 
 @Composable
-private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccount: () -> Unit) {
+private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccount: () -> Unit, openSettings: () -> Unit) {
     var regionDialog by remember { mutableStateOf(false) }
     when (fam) {
         Family.AETHER -> {
             Field(stringResource(R.string.route)) {
                 Chips(
-                    listOf(Route.AETHER to "Aether", Route.AETHER_PSIPHON to "Aether → Psiphon", Route.AETHER_TOR to "Aether → Tor", Route.AETHER_FIREFOX to "Aether → Firefox"),
+                    listOf(Route.AETHER to "Aether", Route.AETHER_PSIPHON to "Aether → Psiphon", Route.AETHER_TOR to "Aether → Tor", Route.AETHER_FIREFOX to "Aether → Firefox", Route.AETHER_OPENRUNG to "Aether → OpenRung"),
                     s.route, enabled
                 ) { v -> up { it.copy(route = v) } }
             }
             // The Psiphon region belongs to the route choice, so it opens right under it.
             if (s.route == Route.AETHER_PSIPHON) RegionButton(s, enabled) { regionDialog = true }
             if (s.route == Route.AETHER_TOR) TorBridgePanel(s, enabled)
+            // OpenRung as the exit: its location button is under the connect button.
+            if (s.route == Route.AETHER_OPENRUNG) Text(stringResource(R.string.openrung_via_aether_hint), style = MaterialTheme.typography.bodySmall)
             // Firefox as the exit: the server choice (Auto / Fast / a country) and the account.
             if (s.route == Route.AETHER_FIREFOX) {
                 FxServerFields(s, enabled)
@@ -449,7 +463,11 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             FxServerFields(s, enabled)
             FxAccountRow(openFxAccount)
         }
-        Family.WARP -> WarpPanel(enabled)
+        Family.OPENRUNG -> Text(stringResource(R.string.openrung_hint), style = MaterialTheme.typography.bodySmall)
+        Family.WARP -> WarpQuickPanel(enabled) {
+            SettingsJump.section = "warp"
+            openSettings()
+        }
     }
     if (regionDialog) RegionDialog(s.psiphonRegion, onPick = { cc -> up { it.copy(psiphonRegion = cc) }; regionDialog = false }) { regionDialog = false }
 }

@@ -356,7 +356,7 @@ fun <T> Chips(options: List<Pair<T, String>>, selected: T, enabled: Boolean = tr
 
 /** Full-width segmented switch (2–3 options) used on the home screen. */
 @Composable
-fun <T> Segmented(options: List<Pair<T, String>>, selected: T, enabled: Boolean = true, alwaysEnabled: Set<T> = emptySet(), onSelect: (T) -> Unit) {
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T, enabled: Boolean = true, alwaysEnabled: Set<T> = emptySet(), subLabels: Map<T, String> = emptyMap(), onSelect: (T) -> Unit) {
     val c = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.6f).clip(RoundedCornerShape(16.dp))
@@ -371,11 +371,21 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, enabled: Boolean 
                     .clickable(enabled = enabled || v in alwaysEnabled) { onSelect(v) },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 13.sp,
-                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (sel) c.onPrimary else c.onSurfaceVariant
-                )
+                // A very small second line inside the same 40 dp, so the button keeps its size.
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 13.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (sel) c.onPrimary else c.onSurfaceVariant
+                    )
+                    subLabels[v]?.let {
+                        Text(
+                            it, maxLines = 1, softWrap = false, fontSize = 8.sp, lineHeight = 9.sp,
+                            color = (if (sel) c.onPrimary else c.onSurfaceVariant).copy(alpha = 0.75f)
+                        )
+                    }
+                }
             }
         }
     }

@@ -7,7 +7,7 @@
 [![Latest release](https://img.shields.io/github/v/release/clubapp8/8vpn?label=latest%20release&logo=github)](https://github.com/clubapp8/8vpn/releases/latest)
 [![Telegram](https://img.shields.io/badge/Telegram-@Clubapp8-26A5E4?logo=telegram&logoColor=white)](https://t.me/Clubapp8)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-![Version](https://img.shields.io/badge/version-10.8-brightgreen)
+![Version](https://img.shields.io/badge/version-8.11-brightgreen)
 ![Platform](https://img.shields.io/badge/platform-Android%208%2B-3DDC84?logo=android&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
 
@@ -35,6 +35,8 @@ Jetpack Compose, Material 3, dark by default, English and Persian (RTL).
   - **Low-data alert**: a notification when an account passes the percent you choose (default 90%) and when the active account changes. The ongoing notification also shows the data left.
   - **Backup and restore** of the accounts between devices: saved with the system file picker and locked with a password you choose (AES-256-GCM).
 - **WARP · MASQUE** (replaces Clubflare): a fifth core, `warpcore` (source in `warpcore/`), a standalone Go core that connects to Cloudflare WARP over MASQUE (CONNECT-IP over HTTP/2 by default, HTTP/3 or Auto selectable). Tap **Register WARP device** once on the Home screen; the device is saved on the phone. Optional gateway `IP:port` and TLS server name (auto by default), TLS fingerprint for HTTP/2, ECH, ClientHello fragmentation, gateway search and more (see `warpcore/README.md`). The app uses it as SOCKS5 (TCP). It is new and not yet tested on devices.
+- **Lantern**: automatic server or a location you choose, full tunnel or smart routing, ad blocking and sign-in with a Lantern account (email and password). A bar shows used and total data; you get a notification when the data is used up, with optional automatic switching to another route. New: please report problems. Not available on x86_64.
+- **OpenRung**: connect automatically or pick a country or relay, with a custom broker, IPv4 preference and list refresh interval. It runs alone or behind Aether (**Aether → OpenRung**). New: please report problems. Not available on x86_64.
 - **Two modes**: VPN (the whole device goes through the tunnel) or Proxy-only (a local SOCKS5 and optional HTTP proxy). The VPN / Proxy choice and the route switcher live in **Settings**, so the home screen stays clean.
 - **Route switcher**: Aether, Aether → Psiphon, Aether → Tor, Psiphon only, Tor only, and the reverse routes (Psiphon → MASQUE, Tor → MASQUE).
   Aether protocols: MASQUE, WireGuard, WARP-in-MASQUE (Gool), WARP-in-WARP (Gool classic) and MASQUE-in-MASQUE. Psiphon has region and mode selection, Tor has bridge options including **custom bridges** (obfs4 and webtunnel lines in a fixed-size scrollable box, with a button to get bridges from the Telegram bot @GetBridgesBot and paste them).
@@ -90,6 +92,8 @@ Ports: SOCKS5 `1819` (configurable), Tor `1820`, Psiphon `1821`, optional HTTP `
 | **Lyrebird** | Tor pluggable transports (obfs4, webtunnel) | <https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird> | BSD-3-Clause |
 | **Firefox VPN core** (ClubWizard by clubapp8, uses Mozilla's servers) | Firefox VPN route | <https://github.com/clubapp8/ClubWizard> | GPL-3.0 |
 | **warpcore** (this repo, `warpcore/`) | WARP · MASQUE route: SOCKS5 over Cloudflare WARP (CONNECT-IP, HTTP/3) | <https://github.com/quic-go/quic-go> | MIT |
+| **Lantern** (radiance, by Lantern) | Lantern route | <https://github.com/getlantern/radiance> | GPL-3.0 |
+| **OpenRung** (connectcore) | OpenRung route | <https://github.com/openrung/openrung> | MPL-2.0 (connectcore) |
 | **hev-socks5-tunnel** | Fallback TUN → SOCKS5 engine | <https://github.com/heiher/hev-socks5-tunnel> | MIT |
 
 > Please check each upstream repository for its current license terms.

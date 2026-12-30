@@ -19,9 +19,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -100,9 +102,12 @@ fun LanternRoutingChips(enabled: Boolean, onChanged: () -> Unit) {
     )
 }
 
-/** The data left today, under the Lantern button. While not [live] it is the last known value. */
+/**
+ * The data allowance as one line bar: used on the left, the total on the right, in every language.
+ * Shows the last known value while disconnected, and nothing when Lantern sends no cap.
+ */
 @Composable
-fun LanternQuotaText(live: Boolean) {
+fun LanternUsageBar() {
     val ctx = LocalContext.current
     // Read again every minute, so that a value disappears once its period has ended.
     LaunchedEffect(Unit) {
@@ -113,20 +118,30 @@ fun LanternQuotaText(live: Boolean) {
     }
     val quota by LanternCore.allowance.collectAsStateWithLifecycle()
     val q = quota ?: return
-    val left = q.bytesLeft
-    val amount = left?.let { l ->
-        q.bytesAllotted?.let { stringResource(R.string.lantern_data_of, dataSize(l), dataSize(it)) } ?: dataSize(l)
+    val c = MaterialTheme.colorScheme
+    val spent = q.exhausted || q.bytesLeft == 0L
+    val total = q.bytesAllotted
+    val used = total?.let { t -> if (spent) t else q.bytesLeft?.let { (t - it).coerceAtLeast(0L) } }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp)) {
+        if (total != null && total > 0L && used != null) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(c.surfaceContainerHigh)) {
+                    Box(
+                        Modifier.fillMaxWidth((used.toFloat() / total).coerceIn(0f, 1f)).fillMaxHeight()
+                            .background(if (spent) c.error else c.primary)
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(stringResource(R.string.lantern_usage_used, dataSize(used)), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    Text(stringResource(R.string.lantern_usage_total, dataSize(total)), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                }
+            }
+        }
+        if (spent) Text(
+            stringResource(R.string.lantern_data_used_up), Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = c.error,
+        )
     }
-    val text = when {
-        q.exhausted || left == 0L -> stringResource(R.string.lantern_data_used_up)
-        amount == null -> return
-        live -> stringResource(R.string.fx_data_left, amount)
-        else -> stringResource(R.string.lantern_data_last, amount)
-    }
-    Text(
-        text, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
-        color = if (q.exhausted || left == 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 /** Shown when the data is used up: connect through another route. */

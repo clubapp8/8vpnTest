@@ -7,7 +7,7 @@
 [![Latest release](https://img.shields.io/github/v/release/clubapp8/8vpn?label=latest%20release&logo=github)](https://github.com/clubapp8/8vpn/releases/latest)
 [![Telegram](https://img.shields.io/badge/Telegram-@Clubapp8-26A5E4?logo=telegram&logoColor=white)](https://t.me/Clubapp8)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-![Version](https://img.shields.io/badge/version-10.8-brightgreen)
+![Version](https://img.shields.io/badge/version-8.11-brightgreen)
 ![Platform](https://img.shields.io/badge/platform-Android%208%2B-3DDC84?logo=android&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
 
@@ -37,6 +37,8 @@
   - **هشدار کم‌شدن دیتا**: وقتی مصرف یک اکانت از درصد انتخابی شما (پیش‌فرض ۹۰٪) بگذرد و وقتی اکانت فعال عوض شود، اعلان می‌آید. اعلان دائمی هم دیتای باقی‌مانده را نشان می‌دهد.
   - **پشتیبان‌گیری و بازیابی** اکانت‌ها بین دستگاه‌ها: با انتخابگر فایل سیستم ذخیره می‌شود و با رمزی که خودتان می‌گذارید قفل است (AES-256-GCM).
 - **WARP · MASQUE** (جایگزین Clubflare): هسته‌ی پنجم، `warpcore` (سورس در `warpcore/`)، یک هسته‌ی Go مستقل که از طریق MASQUE (‏CONNECT-IP روی HTTP/3) به Cloudflare WARP وصل می‌شود. یک بار در صفحه‌ی اصلی **ثبت دستگاه WARP** را بزنید؛ دستگاه روی گوشی ذخیره می‌شود. گیت‌وی `IP:port` و نام سرور TLS اختیاری است. فقط **TCP** را عبور می‌دهد و فقط SOCKS5 دارد (بدون پروکسی HTTP). جدید است و هنوز روی دستگاه تست نشده.
+- **Lantern**: سرور خودکار یا لوکیشن دلخواه، «همه از تونل» یا «مسیریابی هوشمند»، مسدود کردن تبلیغات و ورود با حساب Lantern (ایمیل و رمز). یک نوار، حجم مصرف‌شده و کل را نشان می‌دهد؛ با تمام شدن حجم اعلان می‌آید و جابه‌جایی خودکار به مسیر دیگر هم اختیاری است. جدید است؛ مشکل‌ها را گزارش کنید. روی x86_64 در دسترس نیست.
+- **OpenRung**: اتصال خودکار یا انتخاب کشور و رله، با Broker سفارشی، اولویت IPv4 و تنظیم فاصله‌ی تازه‌سازی فهرست. به‌تنهایی یا پشت Aether (**Aether → OpenRung**) کار می‌کند. جدید است؛ مشکل‌ها را گزارش کنید. روی x86_64 در دسترس نیست.
 - **دو حالت**: VPN (کل دستگاه از تونل رد می‌شود) یا فقط پروکسی (یک SOCKS5 محلی و در صورت نیاز پروکسی HTTP). انتخاب حالت VPN / پروکسی و مسیر در **تنظیمات** است تا صفحه‌ی اصلی ساده بماند.
 - **انتخاب مسیر**: Aether، Aether ← Psiphon، Aether ← Tor، فقط Psiphon، فقط Tor و مسیرهای معکوس (Psiphon ← MASQUE و Tor ← MASQUE).
   پروتکل‌های Aether: MASQUE، WireGuard، WARP-in-MASQUE (Gool)، WARP-in-WARP (Gool classic) و MASQUE-in-MASQUE. برای Psiphon انتخاب منطقه و حالت و برای Tor گزینه‌های بریج هست، از جمله **بریج دلخواه** (خط‌های obfs4 و webtunnel در یک کادر اسکرول‌شونده با اندازه‌ی ثابت، و دکمه‌ای برای گرفتن بریج از ربات تلگرام @GetBridgesBot و چسباندن آن).
@@ -100,6 +102,8 @@
 | **Lyrebird** | پلاگین‌های ترنسپورت Tor (obfs4 و webtunnel) | <https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird> | BSD-3-Clause |
 | **هسته‌ی Firefox VPN** (ClubWizard از clubapp8، با سرورهای Mozilla) | مسیر Firefox VPN | <https://github.com/clubapp8/ClubWizard> | GPL-3.0 |
 | **warpcore** (همین مخزن، `warpcore/`) | مسیر WARP · MASQUE: SOCKS5 روی Cloudflare WARP (‏CONNECT-IP، ‏HTTP/3) | <https://github.com/quic-go/quic-go> | MIT |
+| **Lantern** (radiance از Lantern) | مسیر Lantern | <https://github.com/getlantern/radiance> | GPL-3.0 |
+| **OpenRung** (connectcore) | مسیر OpenRung | <https://github.com/openrung/openrung> | MPL-2.0 (connectcore) |
 | **hev-socks5-tunnel** | موتور جایگزین TUN به SOCKS5 | <https://github.com/heiher/hev-socks5-tunnel> | MIT |
 
 > مجوز دقیق و فعلی هر پروژه را در مخزن اصلی خودش بررسی کنید.

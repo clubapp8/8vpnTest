@@ -94,6 +94,11 @@ private enum class HomeTab(val family: Family, val aetherVersion: String? = null
     FIREFOX(Family.FIREFOX), OPENRUNG(Family.OPENRUNG), LANTERN(Family.LANTERN), WARP(Family.WARP)
 }
 
+/** The Aether versions written under their tab names. */
+private val tabVersions = mapOf(
+    HomeTab.AETHER to "v2.8.8", HomeTab.AETHER2 to "v2.5.0"
+)
+
 private fun homeTab(family: Family, s: Settings): HomeTab =
     if (family == Family.AETHER) (if (s.aetherIs250) HomeTab.AETHER2 else HomeTab.AETHER)
     else HomeTab.values().first { it.family == family }
@@ -291,13 +296,8 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             LanternLocationButton(enabled = st.phase != Phase.STOPPING, idle = idle) {
                 if (!idle) TunnelService.selectLantern(ctx)
             }
-            LanternQuotaText(live)
+            LanternUsageBar()
             LanternSwitchButtons(enabled = st.phase != Phase.STOPPING) { switchTo(it) }
-            Spacer(Modifier.height(10.dp))
-            LanternRoutingChips(enabled = st.phase != Phase.STOPPING) {
-                // The mode is read when the core starts, so it is started again.
-                if (!idle) TunnelService.relocate(ctx)
-            }
         }
 
         // ---- Stats
@@ -386,7 +386,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                             HomeTab.PSIPHON to stringResource(R.string.core_psiphon),
                             HomeTab.TOR to stringResource(R.string.core_tor)
                         ),
-                        selectedTab, idle, stillEnabled, pickTab
+                        selectedTab, idle, stillEnabled, tabVersions, pickTab
                     )
                     Segmented(
                         listOf(
@@ -395,7 +395,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                             HomeTab.LANTERN to stringResource(R.string.core_lantern),
                             HomeTab.WARP to stringResource(R.string.core_warp)
                         ),
-                        selectedTab, idle, stillEnabled, pickTab
+                        selectedTab, idle, stillEnabled, tabVersions, pickTab
                     )
                 }
                 // Collected here so the summary follows a change of the WARP choices at once.
@@ -417,11 +417,6 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                 if (!idle) Hint(stringResource(R.string.locked_hint))
                 if (s.route.family == Family.AETHER) {
                     Hint(stringResource(R.string.aether_version_line, stringResource(if (s.aetherIs250) R.string.aether_v250 else R.string.aether_v288)))
-                }
-                // SNI custom: one switch under the options button. On = the MASQUE handshake uses the names below
-                // (default chatgpt.com), so Wi-Fi / ADSL lines that only connect with a custom name work at once.
-                if (s.route.family == Family.AETHER && (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM)) {
-                    SniCustomQuick(s, idle)
                 }
                 // Not on plain Aether (Route.AETHER): there the filter has no effect, so the switch is hidden. Same for Aether → OpenRung (the exit is the relay).
                 if (s.route.family == Family.AETHER && s.route != Route.AETHER && !s.route.usesOpenRung) ExitFilterQuick(s, idle)
@@ -500,6 +495,8 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             Field(stringResource(R.string.protocol)) {
                 Chips(Protocol.values().map { it to it.label }, s.protocol, enabled) { v -> up { it.copy(protocol = v) } }
             }
+            // SNI custom, right under Protocol: on = the MASQUE handshake uses the names below (default chatgpt.com).
+            if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM) SniCustomQuick(s, enabled)
             if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM) {
                 Field(stringResource(R.string.transport)) {
                     Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier, enabled) { v -> up { it.copy(carrier = v) } }
@@ -541,6 +538,9 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
         Family.LANTERN -> {
             // As with OpenRung, the panel is only open while disconnected, so there is nothing to reconnect.
             LanternLocationButton(enabled = enabled, idle = enabled, inPanel = true) {}
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                LanternRoutingChips(enabled = enabled) {}
+            }
             Text(stringResource(R.string.lantern_hint), style = MaterialTheme.typography.bodySmall)
         }
         Family.WARP -> WarpQuickPanel(enabled) {

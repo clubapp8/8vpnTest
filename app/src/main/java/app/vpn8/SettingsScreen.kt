@@ -302,11 +302,14 @@ fun SettingsScreen(
             JumpTarget("lantern", jump) {
                 CollapsibleGroup(stringResource(R.string.core_lantern), open == "lantern", { toggle("lantern") }) {
                     LanternAccountPanel(idle)
+                    LanternUsageBar()
 
                     LanternPanel(enabled = st.phase != Phase.STOPPING) {
                         // Another route that is running must not be restarted for this.
                         if (!idle && s.route.usesLantern) TunnelService.relocate(ctx)
                     }
+
+                    LanternRecreateButton(idle)
                 }
             }
 

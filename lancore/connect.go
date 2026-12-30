@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/getlantern/radiance/account"
 	"github.com/getlantern/radiance/backend"
 	"github.com/getlantern/radiance/common/settings"
 	"github.com/getlantern/radiance/config"
@@ -188,6 +189,37 @@ func connect(ctx context.Context, args []string, input io.Reader) error {
 
 	last := vpn.Connected
 	var lastError string
+
+	// The stream behind DataCapUpdates can fail without a word, so the allowance is
+	// also asked for now and every minute. The answers are emitted by the loop below.
+	type capAnswer struct {
+		info *account.DataCapInfo
+		err  error
+	}
+	answers := make(chan capAnswer)
+	go func() {
+		poll := time.NewTicker(time.Minute)
+		defer poll.Stop()
+		for {
+			capCtx, cancel := context.WithTimeout(tunnelCtx, 30*time.Second)
+			info, err := b.DataCapInfo(capCtx)
+			cancel()
+			select {
+			case answers <- capAnswer{info, err}:
+			case <-tunnelCtx.Done():
+				return
+			}
+			select {
+			case <-poll.C:
+			case <-tunnelCtx.Done():
+				return
+			}
+		}
+	}()
+	// spent: the stream said the data is used up. Its word stands, because a
+	// requested answer has no such mark and would take it back.
+	var spent, capFailed bool
+
 	// The ticker covers an event dropped because the channel was full.
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
@@ -207,7 +239,21 @@ func connect(ctx context.Context, args []string, input io.Reader) error {
 		case <-listChanged:
 			emit("locations", map[string]any{"servers": locationList(b)})
 		case info := <-b.DataCapUpdates():
+			if info != nil {
+				spent = info.Exhausted
+			}
 			emitDataCap(info)
+		case a := <-answers:
+			switch {
+			case a.err != nil:
+				if !capFailed { // said once, not every minute
+					emit("error", map[string]any{"error": "data cap: " + a.err.Error()})
+				}
+				capFailed = true
+			case !spent:
+				capFailed = false
+				emitDataCap(a.info)
+			}
 		case c := <-commands:
 			if c.Cmd != "select" {
 				emit("error", map[string]any{"error": "unknown command"})

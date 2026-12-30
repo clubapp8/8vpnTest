@@ -78,8 +78,6 @@ fun LanternAccountPanel(idle: Boolean) {
             }
         }
 
-        LanternRecreateButton(idle)
-
         if (st.busy) Hint(stringResource(R.string.lantern_account_busy))
         if (st.failed) Hint(listOf(stringResource(R.string.lantern_account_failed), st.error).filter { it.isNotEmpty() }.joinToString("\n"), error = true)
         if (!available) Hint(stringResource(R.string.lantern_err_missing), error = true)

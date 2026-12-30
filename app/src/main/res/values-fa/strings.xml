@@ -128,7 +128,7 @@
     <string name="github">گیت‌هاب</string>
     <string name="telegram">کانال تلگرام</string>
     <string name="license_title">لایسنس و اعتبارها</string>
-    <string name="license_text">برنامه 8 VPN نرم‌افزار آزاد و تحت لایسنس GNU AGPL-3.0 است.\n\nبر پایه Aether از CluvexStudio (AGPL-3.0)، hev-socks5-tunnel از heiher (MIT)، هسته Psiphon، ترنسپورت Lyrebird و هسته Firefox VPN (arman-vpn-client از armanlife، GPL-3.0) ساخته شده است. از همه‌ی این پروژه‌ها سپاسگزاریم.</string>
+    <string name="license_text">برنامه 8 VPN نرم‌افزار آزاد و تحت لایسنس GNU AGPL-3.0 است.\n\nبر پایه Aether از CluvexStudio (AGPL-3.0)، hev-socks5-tunnel از heiher (MIT)، هسته Psiphon، ترنسپورت Lyrebird و هسته Firefox VPN (arman-vpn-client از armanlife، GPL-3.0) ساخته شده است. پشتیبانی Lantern از radiance ساخته‌ی Lantern (GPL-3.0) و پشتیبانی OpenRung از connectcore ساخته‌ی OpenRung (MPL-2.0) استفاده می‌کند. از همه‌ی این پروژه‌ها سپاسگزاریم.</string>
 
     <string name="notif_channel">وضعیت VPN</string>
     <string name="endpoint">اندپوینت سفارشی</string>
@@ -432,6 +432,8 @@
     <string name="lantern_ad_block_hint">از فهرست Lantern استفاده می‌کند، اگر Lantern آن را بفرستد.</string>
     <string name="lantern_reset">بازنشانی تنظیمات Lantern</string>
     <string name="lantern_data_last">آخرین حجم باقی‌مانده: %1$s</string>
+    <string name="lantern_usage_used">مصرف: %1$s</string>
+    <string name="lantern_usage_total">کل: %1$s</string>
     <string name="lantern_data_used_up">حجم امروز تمام شده است</string>
     <string name="lantern_switch_to">رفتن به مسیر دیگر:</string>
     <string name="lantern_quota_channel">حجم Lantern</string>

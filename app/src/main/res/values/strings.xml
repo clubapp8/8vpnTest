@@ -135,7 +135,7 @@
     <string name="github">GitHub</string>
     <string name="telegram">Telegram channel</string>
     <string name="license_title">License and credits</string>
-    <string name="license_text">8 VPN is free software released under the GNU AGPL-3.0.\n\nIt is built on Aether by CluvexStudio (AGPL-3.0), hev-socks5-tunnel by heiher (MIT), Psiphon tunnel core, the Tor pluggable transport Lyrebird and the Firefox VPN core arman-vpn-client by armanlife (GPL-3.0). Thank you to all of these projects.</string>
+    <string name="license_text">8 VPN is free software released under the GNU AGPL-3.0.\n\nIt is built on Aether by CluvexStudio (AGPL-3.0), hev-socks5-tunnel by heiher (MIT), Psiphon tunnel core, the Tor pluggable transport Lyrebird and the Firefox VPN core arman-vpn-client by armanlife (GPL-3.0). Lantern support uses radiance by Lantern (GPL-3.0), and OpenRung support uses connectcore by OpenRung (MPL-2.0). Thank you to all of these projects.</string>
 
     <string name="notif_channel">VPN status</string>
     <string name="endpoint">Custom endpoint</string>
@@ -440,6 +440,8 @@
     <string name="lantern_ad_block_hint">Uses Lantern’s block list, when Lantern provides one.</string>
     <string name="lantern_reset">Reset Lantern settings</string>
     <string name="lantern_data_last">Last known data left: %1$s</string>
+    <string name="lantern_usage_used">Used: %1$s</string>
+    <string name="lantern_usage_total">Total: %1$s</string>
     <string name="lantern_data_used_up">Today’s data is used up</string>
     <string name="lantern_switch_to">Switch to another route:</string>
     <string name="lantern_quota_channel">Lantern data limit</string>

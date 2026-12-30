@@ -7,7 +7,7 @@
 [![Latest release](https://img.shields.io/github/v/release/clubapp8/8vpn?label=latest%20release&logo=github)](https://github.com/clubapp8/8vpn/releases/latest)
 [![Telegram](https://img.shields.io/badge/Telegram-@Clubapp8-26A5E4?logo=telegram&logoColor=white)](https://t.me/Clubapp8)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-![Version](https://img.shields.io/badge/version-10.8-brightgreen)
+![Version](https://img.shields.io/badge/version-8.11-brightgreen)
 ![Platform](https://img.shields.io/badge/platform-Android%208%2B-3DDC84?logo=android&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
 
@@ -37,6 +37,8 @@ Jetpack Compose と Material 3 で作られており、デフォルトはダー�
   - **データ残量アラート**：アカウントが設定した割合（デフォルトは 90%）を超えたときと、アクティブなアカウントが切り替わったときに通知します。常駐通知にも残りデータが表示されます。
   - **アカウントのバックアップと復元**：デバイス間で移行できます。システムのファイルピッカーで保存し、自分で決めたパスワードでロックされます（AES-256-GCM）。
 - **WARP · MASQUE**（Clubflare の代わり）：5つ目のコア `warpcore`（ソースは `warpcore/`）。MASQUE（HTTP/3 上の CONNECT-IP）で Cloudflare WARP に接続する独立した Go 製コアです。ホーム画面で **WARP デバイスを登録** を一度タップすると、端末に保存されます。ゲートウェイ `IP:port` と TLS サーバー名は任意です。**TCP のみ**で SOCKS5 のみ（HTTP プロキシなし）。新しく、実機では未テストです。
+- **Lantern**：サーバーは自動またはロケーション指定、全トンネルまたはスマートルーティング、広告ブロック、Lantern アカウント（メールとパスワード）でのサインインに対応。使用量と総量をバーで表示し、データを使い切ると通知します（別ルートへの自動切り替えは任意）。新機能のため、問題があればご報告ください。x86_64 では利用できません。
+- **OpenRung**：自動接続、または国やリレーを選択できます。カスタムブローカー、IPv4 優先、一覧の更新間隔を設定可能。単独でも Aether の後段（**Aether → OpenRung**）でも動作します。新機能のため、問題があればご報告ください。x86_64 では利用できません。
 - **2つのモード**：VPN（デバイス全体の通信がトンネルを通ります）またはプロキシのみ（ローカルの SOCKS5 と、オプションの HTTP プロキシ）。VPN / プロキシの切り替えとルートの切り替えは **Settings** にあるため、ホーム画面はすっきりしたままです。
 - **ルートの切り替え**：Aether、Aether → Psiphon、Aether → Tor、Psiphon のみ、Tor のみ、および逆方向のルート（Psiphon → MASQUE、Tor → MASQUE）。
   Aether のプロトコル：MASQUE、WireGuard、WARP-in-MASQUE（Gool）、WARP-in-WARP（Gool classic）、MASQUE-in-MASQUE。Psiphon ではリージョンとモードを選択でき、Tor には **カスタムブリッジ** を含むブリッジのオプションがあります（obfs4 と webtunnel の行を固定サイズのスクロール可能なボックスに入力でき、Telegram ボット @GetBridgesBot からブリッジを取得して貼り付けるボタンもあります）。
@@ -92,6 +94,8 @@ Proxy-only:  apps -> SOCKS5 127.0.0.1:1819 (or HTTP 127.0.0.1:1822) -> Aether / 
 | **Lyrebird** | Tor のプラガブルトランスポート（obfs4、webtunnel） | <https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird> | BSD-3-Clause |
 | **Firefox VPN core** (clubapp8 の ClubWizard、Mozilla のサーバーを使用) | Firefox VPN ルート | <https://github.com/clubapp8/ClubWizard> | GPL-3.0 |
 | **warpcore**（このリポジトリ、`warpcore/`） | WARP · MASQUE ルート：Cloudflare WARP 上の SOCKS5（CONNECT-IP、HTTP/3） | <https://github.com/quic-go/quic-go> | MIT |
+| **Lantern**（Lantern の radiance） | Lantern ルート | <https://github.com/getlantern/radiance> | GPL-3.0 |
+| **OpenRung**（connectcore） | OpenRung ルート | <https://github.com/openrung/openrung> | MPL-2.0（connectcore） |
 | **hev-socks5-tunnel** | フォールバック用の TUN → SOCKS5 エンジン | <https://github.com/heiher/hev-socks5-tunnel> | MIT |
 
 > 最新のライセンス条件は、各上流リポジトリで確認してください。

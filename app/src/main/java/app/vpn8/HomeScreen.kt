@@ -144,6 +144,17 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
         }
     }
 
+    fun switchTo(route: Route) {
+        val i = if (s.vpnMode) VpnService.prepare(ctx) else null
+        if (i != null) {
+            // The launcher starts the service, which reads the saved route.
+            up { it.copy(route = route) }
+            vpnLauncher.launch(i)
+        } else {
+            TunnelService.switchTo(ctx, route)
+        }
+    }
+
     val c = MaterialTheme.colorScheme
     val x = LocalExtra.current
     val title = when (st.phase) {
@@ -253,6 +264,20 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             }
         }
 
+        if (s.route.usesLantern) {
+            Spacer(Modifier.height(10.dp))
+            LanternLocationButton(enabled = st.phase != Phase.STOPPING, idle = idle) {
+                if (!idle) TunnelService.selectLantern(ctx)
+            }
+            LanternQuotaText(live)
+            LanternSwitchButtons(enabled = st.phase != Phase.STOPPING) { switchTo(it) }
+            Spacer(Modifier.height(10.dp))
+            LanternRoutingChips(enabled = st.phase != Phase.STOPPING) {
+                // The mode is read when the core starts, so it is started again.
+                if (!idle) TunnelService.relocate(ctx)
+            }
+        }
+
         // ---- Stats
         Spacer(Modifier.height(18.dp))
         AppCard {
@@ -268,7 +293,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             AppCard {
                 Text(
                     stringResource(R.string.proxy_info, "127.0.0.1:${s.socksPort}") +
-                        if (s.httpActive) "   " + stringResource(R.string.http_info, "127.0.0.1:${if (s.route.usesFirefox || s.route.usesOpenRung) s.socksPort else s.httpPort}") else "",
+                        if (s.httpActive) "   " + stringResource(R.string.http_info, "127.0.0.1:${if (s.route.usesFirefox || s.route.usesOpenRung || s.route.usesLantern) s.socksPort else s.httpPort}") else "",
                     modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace
                 )
             }
@@ -323,7 +348,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                         if (fam == Family.FIREFOX && s.route.family != Family.FIREFOX) fxPeek = !fxPeek
                         else if (fam == s.route.family) fxPeek = false
                     } else if (s.route.family != fam) up {
-                        it.copy(route = when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP; Family.OPENRUNG -> Route.OPENRUNG })
+                        it.copy(route = when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP; Family.OPENRUNG -> Route.OPENRUNG; Family.LANTERN -> Route.LANTERN })
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -336,7 +361,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                         ),
                         selectedFamily, idle, stillEnabled, pickFamily
                     )
-                    Segmented(listOf(Family.WARP to stringResource(R.string.core_warp), Family.OPENRUNG to stringResource(R.string.core_openrung)), selectedFamily, idle, stillEnabled, pickFamily)
+                    Segmented(listOf(Family.WARP to stringResource(R.string.core_warp), Family.OPENRUNG to stringResource(R.string.core_openrung), Family.LANTERN to stringResource(R.string.core_lantern)), selectedFamily, idle, stillEnabled, pickFamily)
                 }
                 val summary = s.activeLabel()
                 val chevron by animateFloatAsState(if (panelShown) 180f else 0f, label = "chev")
@@ -464,6 +489,7 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             FxAccountRow(openFxAccount)
         }
         Family.OPENRUNG -> Text(stringResource(R.string.openrung_hint), style = MaterialTheme.typography.bodySmall)
+        Family.LANTERN -> Text(stringResource(R.string.lantern_hint), style = MaterialTheme.typography.bodySmall)
         Family.WARP -> WarpQuickPanel(enabled) {
             SettingsJump.section = "warp"
             openSettings()

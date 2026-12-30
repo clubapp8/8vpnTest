@@ -496,9 +496,91 @@ jobs:
           path: sing-box/libbox.aar
           if-no-files-found: error
 
+  # Lantern core (lancore/), shipped as liblantern.so. The apk job waits for this job but does not
+  # require it: when it fails, the APKs are built without Lantern and a warning is shown.
+  lancore:
+    name: Lantern core (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: auto
+      TAGS: novpn,with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,badlinkname,tfogo_checklinkname0
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { abi: arm64-v8a,   goarch: arm64, goarm: "",  clang: aarch64-linux-android23-clang }
+          - { abi: armeabi-v7a, goarch: arm,   goarm: "7", clang: armv7a-linux-androideabi23-clang }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          check-latest: true
+          cache: false
+
+      - name: Install Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28
+
+      - name: Resolve modules
+        working-directory: lancore
+        run: |
+          bash patch-radiance.sh
+          go mod tidy
+
+      - name: Build liblantern.so
+        working-directory: lancore
+        env:
+          NDK: ${{ steps.ndk.outputs.ndk-path }}
+          GOARCH_TARGET: ${{ matrix.goarch }}
+          GOARM_TARGET: ${{ matrix.goarm }}
+          CLANG: ${{ matrix.clang }}
+        run: |
+          out="$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
+          mkdir -p "$out"
+          CGO_ENABLED=1 GOOS=android GOARCH="$GOARCH_TARGET" GOARM="$GOARM_TARGET" \
+            CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG" \
+            go build -trimpath -buildvcs=false -tags "$TAGS" -ldflags "-s -w -buildid= -checklinkname=0" \
+            -o "$out/liblantern.so" .
+          size=$(stat -c %s "$out/liblantern.so")
+          zipped=$(gzip -9 -c "$out/liblantern.so" | wc -c)
+          echo "liblantern.so (${{ matrix.abi }}): $((size / 1048576)) MiB, compressed: $((zipped / 1048576)) MiB" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lancore-${{ matrix.abi }}
+          path: stage/jni
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lancore-modules-${{ matrix.abi }}
+          path: |
+            lancore/go.mod
+            lancore/go.sum
+
+      # After the upload: a failing test marks the run but does not drop the library.
+      # The tests run on the runner itself, so once is enough.
+      - name: Vet and test
+        if: matrix.abi == 'arm64-v8a'
+        working-directory: lancore
+        run: |
+          go vet -tags "$TAGS" .
+          go test -count=1 -tags "$TAGS" -ldflags=-checklinkname=0 .
+
   apk:
     name: Build APKs
-    needs: [native, fxcore, warpcore, orcore, singbox, libbox]
+    needs: [native, fxcore, warpcore, orcore, singbox, libbox, lancore]
+    # Every job except lancore must succeed.
+    if: >-
+      ${{ !cancelled() && needs.native.result == 'success' && needs.fxcore.result == 'success' &&
+      needs.warpcore.result == 'success' && needs.orcore.result == 'success' &&
+      needs.singbox.result == 'success' && needs.libbox.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -514,6 +596,13 @@ jobs:
           path: app/src/main/jniLibs
           merge-multiple: true
 
+      # May find nothing (the lancore job is optional). "lancore-a*" leaves out lancore-modules-*.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "lancore-a*"
+          path: app/src/main/jniLibs
+          merge-multiple: true
+
       - name: Check native libs
         run: |
           find app/src/main/jniLibs -type f | sort
@@ -525,6 +614,9 @@ jobs:
                 missing=1
               fi
             done
+            if [ ! -f "app/src/main/jniLibs/$abi/liblantern.so" ]; then
+              echo "::warning::liblantern.so ($abi) is missing: this APK has no Lantern core. See the lancore job."
+            fi
           done
           exit $missing
 

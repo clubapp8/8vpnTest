@@ -27,7 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun countryName(cc: String, fallback: String = cc): String =
+internal fun countryName(cc: String, fallback: String = cc): String =
     if (cc.length == 2) PsiphonRegions.name(cc, SettingsStore.current.language) else fallback
 
 /** The "choose location" button under the connect button, with the full screen it opens. */
@@ -154,13 +154,13 @@ private fun LocationScreen(current: OrChoice, onClose: () -> Unit, onPick: (OrCh
 }
 
 @Composable
-private fun Header(text: String) = Text(
+internal fun Header(text: String) = Text(
     text, Modifier.padding(top = 14.dp, bottom = 4.dp),
     style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
 )
 
 @Composable
-private fun PickRow(cc: String, name: String, selected: Boolean, onClick: () -> Unit) {
+internal fun PickRow(cc: String, name: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -173,7 +173,7 @@ private fun PickRow(cc: String, name: String, selected: Boolean, onClick: () -> 
 }
 
 @Composable
-private fun SubRow(name: String, info: String, selected: Boolean, onClick: () -> Unit) {
+internal fun SubRow(name: String, info: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 36.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -81,7 +81,7 @@ class CoreProcess(private val ctx: Context) : CoreHandle {
  * uid are visible and killable, and only ones running our own native libraries are matched.
  */
 object Leftovers {
-    private val names = listOf("libaether.so", "libaether250.so", "libpsiphon.so", "liblyrebird.so", "libfxcore.so", "libwarpcore.so", "libopenrung.so", "libsingbox.so")
+    private val names = listOf("libaether.so", "libaether250.so", "libpsiphon.so", "liblyrebird.so", "libfxcore.so", "libwarpcore.so", "libopenrung.so", "libsingbox.so", "liblantern.so")
 
     fun kill(): Int {
         val me = android.os.Process.myPid()

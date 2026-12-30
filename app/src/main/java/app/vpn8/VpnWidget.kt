@@ -59,11 +59,13 @@ class VpnWidget : AppWidgetProvider() {
             }
             rv.setTextViewText(R.id.w_status, ctx.getString(status))
 
-            // Second line: the account and its data left for Firefox VPN, else the route (or a hint).
+            // Second line: the data left for Firefox VPN or Lantern, else the route (or a hint).
             val email = Engine.fxAccount.value
             val left = Engine.fxLeft.value
             val fx = if (email != null && left != null) FxSummary(email, left) else FxUsage.summary(ctx)
+            val lantern = if (s.route == Route.LANTERN) lanternWidgetLine(ctx, phase == Phase.CONNECTED) else null
             val detail = when {
+                lantern != null -> lantern
                 s.route.usesFirefox && fx != null ->
                     FxUsage.shortName(fx.email) + " · " + ctx.getString(R.string.fx_data_left, fx.leftText)
                 phase == Phase.CONNECTED -> s.activeLabel()

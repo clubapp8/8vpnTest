@@ -55,6 +55,12 @@ class MainActivity : ComponentActivity() {
             AppTheme(s, dark) { Root(onLanguageChanged = { recreate() }) }
         }
     }
+
+    // The route or the Lantern account may have changed while disconnected: nothing else redraws the widgets then.
+    override fun onStop() {
+        super.onStop()
+        VpnWidget.refresh(this)
+    }
 }
 
 @Composable

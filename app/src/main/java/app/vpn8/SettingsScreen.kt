@@ -280,6 +280,16 @@ fun SettingsScreen(
                 OpenRungPanel()
             }
 
+            // ---- Lantern
+            CollapsibleGroup(stringResource(R.string.core_lantern), open == "lantern", { toggle("lantern") }) {
+                LanternAccountPanel(idle)
+
+                LanternPanel(enabled = st.phase != Phase.STOPPING) {
+                    // Another route that is running must not be restarted for this.
+                    if (!idle && s.route.usesLantern) TunnelService.relocate(ctx)
+                }
+            }
+
             // ---- Psiphon
             CollapsibleGroup(stringResource(R.string.sec_psiphon), open == "psiphon", { toggle("psiphon") }) {
                 RegionButton(s, true) { regionDialog = true }
@@ -450,7 +460,7 @@ fun AddrBox(ctx: Context, title: String, lines: List<Pair<String, String>>, stat
 fun ShareBox(s: Settings, phase: Phase) {
     val ctx = LocalContext.current
     val exitPort = ArgBuilder.exitPort(s)
-    val httpPortEff = if (s.route.usesFirefox || s.route.usesOpenRung) exitPort else s.httpPort
+    val httpPortEff = if (s.route.usesFirefox || s.route.usesOpenRung || s.route.usesLantern) exitPort else s.httpPort
     val socksAll = Hosts.clean(s.socksHost) == "0.0.0.0"
     val httpAll = Hosts.clean(s.httpHost) == "0.0.0.0"
     val socksLocalOk = !s.socksShare || socksAll

@@ -14,7 +14,7 @@ const val PSIPHON_PORT = 1821
 const val DEFAULT_MAX_TRIES = 3
 const val DEFAULT_RETRY_DELAY_MS = 1000
 
-enum class Family { AETHER, PSIPHON, TOR, FIREFOX, WARP, OPENRUNG }
+enum class Family { AETHER, PSIPHON, TOR, FIREFOX, WARP, OPENRUNG, LANTERN }
 
 enum class Route(val family: Family) {
     AETHER(Family.AETHER),
@@ -33,12 +33,15 @@ enum class Route(val family: Family) {
     /** WARP over MASQUE (warpcore): its own core, never chained. TCP only. */
     WARP(Family.WARP),
     /** OpenRung volunteer relays (orcore + sing-box) on their own. */
-    OPENRUNG(Family.OPENRUNG);
+    OPENRUNG(Family.OPENRUNG),
+    /** Lantern (lancore): its own core, never chained. */
+    LANTERN(Family.LANTERN);
 
     val usesPsiphon get() = this == AETHER_PSIPHON || this == PSIPHON_ONLY || this == PSIPHON_REVERSE
     val usesFirefox get() = this == FIREFOX || this == AETHER_FIREFOX
     val usesWarp get() = this == WARP
     val usesOpenRung get() = this == OPENRUNG || this == AETHER_OPENRUNG
+    val usesLantern get() = this == LANTERN
     val usesTor get() = this == AETHER_TOR || this == TOR_ONLY || this == TOR_REVERSE
     val noWarp get() = this == PSIPHON_ONLY || this == TOR_ONLY
     val reverse get() = this == PSIPHON_REVERSE || this == TOR_REVERSE
@@ -199,6 +202,7 @@ fun Settings.activeLabel(): String = when (route) {
     Route.FIREFOX -> "Firefox VPN · " + fxModeLabel()
     Route.WARP -> "WARP · MASQUE"
     Route.OPENRUNG -> "OpenRung"
+    Route.LANTERN -> "Lantern"
     Route.AETHER_OPENRUNG -> "${protocol.label} → OpenRung"
 }
 

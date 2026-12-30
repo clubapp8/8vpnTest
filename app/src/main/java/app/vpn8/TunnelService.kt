@@ -11,6 +11,8 @@ import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.VpnService
+import android.os.Looper
+import android.os.Handler
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
@@ -41,7 +43,7 @@ class TunnelService : VpnService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
     private var statsJob: Job? = null
-    private var core: CoreHandle? = null
+    @Volatile private var core: CoreHandle? = null
     /** Why a Firefox session cannot go on and must not be retried (no account, quota used up, ...). */
     @Volatile private var fxFatal: String? = null
     /** Firefox alone could not reach Mozilla in this session, so it now goes through Aether. */
@@ -56,6 +58,8 @@ class TunnelService : VpnService() {
     private var stopping = false
     @Volatile private var rescanRequested = false
     @Volatile private var relocateRequested = false
+    /** Routes still to try if the one chosen by the automatic switch cannot connect. */
+    @Volatile private var autoQueue: List<Route> = emptyList()
     @Volatile private var networkChanged = false
     private var netCb: ConnectivityManager.NetworkCallback? = null
     private var lastNet: Network? = null
@@ -66,6 +70,7 @@ class TunnelService : VpnService() {
     @Volatile private var curSettings: Settings? = null
     @Volatile private var curPort = 0
     private var wake: PowerManager.WakeLock? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var wifi: WifiManager.WifiLock? = null
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(LocaleHelper.wrap(base))
@@ -76,10 +81,10 @@ class TunnelService : VpnService() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
         )
-        // Status, pause and the Firefox data left all change what the notification, the widget and the
+        // Status, pause and the Firefox or Lantern data left all change what the notification, the widget and the
         // icon shortcut show: one collector redraws the three (StateFlow skips equal values).
         scope.launch {
-            kotlinx.coroutines.flow.combine(Engine.status, Engine.paused, Engine.fxLeft, Engine.fxAccount) { _, _, _, _ -> 0 }
+            kotlinx.coroutines.flow.combine(Engine.status, Engine.paused, Engine.fxLeft, Engine.fxAccount, LanternCore.allowance) { _, _, _, _, _ -> 0 }
                 .collect {
                     synchronized(notifLock) {
                         // Never redraw once the session is over: a notify() after stopForeground() would
@@ -103,11 +108,147 @@ class TunnelService : VpnService() {
             ACTION_RESCAN -> if (Engine.status.value.phase == Phase.CONNECTED) rescanRequested = true
             // The OpenRung exit was changed: restart only the core, the VPN interface stays up.
             ACTION_RELOCATE -> if (job?.isActive == true) relocateRequested = true else stopSelf(startId)
-            else -> startSession()
+            // The Lantern server was changed.
+            ACTION_LANTERN_SELECT -> if (job?.isActive == true) selectLantern() else stopSelf(startId)
+            // Another route instead of Lantern, from the used-up-data buttons.
+            ACTION_SWITCH -> switchRoute(intent.getStringExtra(EXTRA_ROUTE))
+            else -> {
+                autoQueue = emptyList()
+                // The data of Lantern was renewed while disconnected: connect with Lantern again.
+                val from = SettingsStore.current.route
+                val back = !stopping && job?.isActive != true && LanternAutoSwitch.takeDue(this, from)
+                if (back) prepareReturn(from)
+                startSession()
+                if (back) Engine.log("Lantern data was renewed: going back to Lantern")
+            }
         }
         // STICKY: if the system or the phone maker's battery manager kills the process while the VPN
         // is on, Android starts the service again and it reconnects, instead of staying off.
         return START_STICKY
+    }
+
+    /** Saves the new route and connects with it, ending a running session first. */
+    private fun switchRoute(name: String?) {
+        // startForegroundService: the service must be in the foreground even when nothing follows.
+        promote()
+        if (stopping) return
+        autoQueue = emptyList()
+        LanternAutoSwitch.forgetReturn(this)
+        val route = Route.values().firstOrNull { it.name == name }
+        if (route != null) {
+            SettingsStore.update { it.copy(route = route) }
+            LanternQuotaAlert.dismiss(this)
+        }
+        val running = job?.isActive == true
+        if (route == null) {
+            if (!running) scope.launch { finish(null) }
+            return
+        }
+        if (!running) {
+            // A notification button cannot show the VPN permission dialog.
+            if (SettingsStore.current.vpnMode && VpnService.prepare(this) != null) {
+                scope.launch { finish(getString(R.string.vpn_iface_failed)) }
+            } else {
+                startSession()
+            }
+            return
+        }
+        restartSession()
+    }
+
+    /** Ends the running session and starts one with the saved settings; the service stays in the foreground. */
+    private fun restartSession(paused: Boolean = false, then: () -> Unit = {}) {
+        stopping = true
+        Engine.status.value = Status(Phase.STOPPING)
+        scope.launch {
+            // The same order as stopSession, but the service stays in the foreground.
+            job?.cancel()
+            withContext(Dispatchers.IO) {
+                stopTunSide()
+                val c = core
+                core = null
+                Fx.session = null
+                c?.stop()
+            }
+            job?.join()
+            teardown()
+            curSettings = null
+            relocateRequested = false
+            rescanRequested = false
+            // startSession belongs to the main thread; [stopping] stays set until it has run.
+            mainHandler.post {
+                stopping = false
+                startSession(paused)
+                then()
+            }
+        }
+    }
+
+    /**
+     * The data of Lantern is used up, or the route picked for that reason did not connect: go to the
+     * next route of the list. False when there is none. Call on the main thread.
+     */
+    private fun autoSwitch(targets: List<Route>): Boolean {
+        val route = targets.firstOrNull() ?: return false
+        if (stopping) return false
+        val label = LanternQuotaAlert.otherRoutes(this).firstOrNull { it.first == route }?.second ?: route.name
+        autoQueue = targets.drop(1)
+        SettingsStore.update { it.copy(route = route) }
+        LanternAutoSwitch.markSwitched(this, route)
+        // A VPN that the person paused stays paused.
+        restartSession(Engine.paused.value) {
+            Engine.log("Lantern data is used up: switched to $label")
+            LanternQuotaAlert.switched(this, R.string.lantern_data_used_up, getString(R.string.lantern_switched_to, label))
+        }
+        return true
+    }
+
+    /** Selects Lantern again; [from] is the way back if Lantern does not connect. */
+    private fun prepareReturn(from: Route) {
+        SettingsStore.update { it.copy(route = Route.LANTERN) }
+        autoQueue = listOf(from)
+        LanternQuotaAlert.clear(this)
+        LanternCore.loadQuota(this)
+    }
+
+    /** The data was renewed during a session on [from]. Call on the main thread. */
+    private fun returnToLantern(from: Route) {
+        if (stopping || job?.isActive != true || Engine.status.value.phase != Phase.CONNECTED) return
+        // Checked again here: the person may have chosen another route in the meantime.
+        if (!LanternAutoSwitch.takeDue(this, SettingsStore.current.route) || SettingsStore.current.route != from) return
+        prepareReturn(from)
+        restartSession(Engine.paused.value) {
+            Engine.log("Lantern data was renewed: going back to Lantern")
+            LanternQuotaAlert.switched(this, R.string.lantern_returned_title, getString(R.string.lantern_returned_text))
+        }
+    }
+
+    /** Lantern did not connect after the return: go back to the route used before. Call on the main thread. */
+    private fun leaveLantern(): Boolean {
+        val route = autoQueue.firstOrNull() ?: return false
+        if (stopping) return false
+        autoQueue = emptyList()
+        SettingsStore.update { it.copy(route = route) }
+        restartSession(Engine.paused.value) { Engine.log("Lantern did not connect: going back to the previous route") }
+        return true
+    }
+
+    /** From the run loop, when it is about to give up. True when another route takes over. */
+    private suspend fun tryNextRoute(): Boolean {
+        if (autoQueue.isEmpty()) return false
+        val self = currentCoroutineContext()[Job]
+        return withContext(Dispatchers.Main.immediate) {
+            job === self && if (SettingsStore.current.route == Route.LANTERN) leaveLantern() else autoSwitch(autoQueue)
+        }
+    }
+
+    /** A connected core changes server itself; an attempt still in progress starts again. */
+    private fun selectLantern() {
+        val c = core as? LanternCore
+        if (c == null || !c.ready) { relocateRequested = true; return }
+        scope.launch(Dispatchers.IO) {
+            if (!c.select(LanternCore.savedServer(this@TunnelService))) relocateRequested = true
+        }
     }
 
     override fun onRevoke() {
@@ -116,6 +257,7 @@ class TunnelService : VpnService() {
 
     override fun onDestroy() {
         scope.cancel()
+        mainHandler.removeCallbacksAndMessages(null)
         teardownBlocking()
         synchronized(notifLock) {
             foreground = false
@@ -126,14 +268,14 @@ class TunnelService : VpnService() {
 
     // ---------------------------------------------------------------- session
 
-    private fun startSession() {
+    private fun startSession(paused: Boolean = false) {
         promote()
         if (stopping || job?.isActive == true) return
         val s = SettingsStore.current
         Engine.logs.value = emptyList()
         Engine.lastReason.value = null
         Engine.resetLive()
-        Engine.paused.value = false
+        Engine.paused.value = paused
         Engine.status.value = Status(Phase.CONNECTING, 1)
         networkChanged = false
         psiSlot = 0
@@ -178,6 +320,7 @@ class TunnelService : VpnService() {
     private fun stopSession() {
         if (stopping) return
         stopping = true
+        autoQueue = emptyList()
         Engine.status.value = Status(Phase.STOPPING)
         scope.launch {
             // Cancel first so the run loop cannot start a new core, then close the TUN and kill the
@@ -215,9 +358,12 @@ class TunnelService : VpnService() {
 
     private suspend fun run(base: Settings) {
         var s = base
-        // orcore listens on loopback only; other devices reach it through "share all".
-        LocalHost.host = if (s.route.usesOpenRung) "127.0.0.1" else s.localHost()
-        if (s.route.usesOpenRung && (s.socksShare || s.httpShare)) Engine.log("OpenRung: SOCKS/HTTP sharing is not available, use \"share all\"")
+        // orcore and lancore listen on loopback only; other devices reach them through "share all".
+        val loopbackOnly = s.route.usesOpenRung || s.route.usesLantern
+        LocalHost.host = if (loopbackOnly) "127.0.0.1" else s.localHost()
+        if (loopbackOnly && (s.socksShare || s.httpShare)) {
+            Engine.log("${if (s.route.usesLantern) "Lantern" else "OpenRung"}: SOCKS/HTTP sharing is not available, use \"share all\"")
+        }
         val port = ArgBuilder.exitPort(s)
         curPort = port
         var failures = 0
@@ -237,7 +383,7 @@ class TunnelService : VpnService() {
             add(s.socksPort)
             if (s.route.usesPsiphon && s.route != Route.PSIPHON_ONLY) add(PSIPHON_PORT)
             if (s.route.usesTor && s.route != Route.TOR_ONLY) add(TOR_PORT)
-            if (s.httpActive && !s.route.usesFirefox && !s.route.usesWarp && !s.route.usesOpenRung) add(s.httpPort)
+            if (s.httpActive && !s.route.usesFirefox && !s.route.usesWarp && !s.route.usesOpenRung && !s.route.usesLantern) add(s.httpPort)
             if (s.route == Route.AETHER_FIREFOX || s.route == Route.AETHER_OPENRUNG || (s.route == Route.FIREFOX && s.fxFallback)) add(AETHER_FX_PORT)
         }.distinct()
         val busy = withContext(Dispatchers.IO) { ports.firstOrNull { portOpen(it) } }
@@ -272,6 +418,8 @@ class TunnelService : VpnService() {
                     return
                 }
                 everUp = true
+                // It connected: a later drop is handled as usual, not by moving on.
+                autoQueue = emptyList()
                 failures = 0
                 cycle = 0
                 networkChanged = false
@@ -286,7 +434,15 @@ class TunnelService : VpnService() {
                     // in the middle of a user's download cuts that download.
                     checkSpeed(port)
                 }
+                // Watches for the renewal of Lantern's data while another route is in use.
+                val returnJob = if (s.route.usesLantern) null else scope.launch {
+                    while (true) {
+                        delay(30_000)
+                        mainHandler.post { returnToLantern(s.route) }
+                    }
+                }
                 monitor(s, port)
+                returnJob?.cancel()
                 speedJob.cancel()
                 Engine.pingMs.value = null
                 Engine.exitInfo.value = null
@@ -306,7 +462,7 @@ class TunnelService : VpnService() {
                     continue
                 }
                 if (relocateRequested) {
-                    Engine.log("OpenRung: location changed, reconnecting")
+                    Engine.log("Location changed, reconnecting")
                     stopCore()
                     continue
                 }
@@ -338,6 +494,7 @@ class TunnelService : VpnService() {
                     // Retrying cannot fix this (no account, used-up quota, ...): say so and stop.
                     fxFatal = null
                     stopCore()
+                    if (tryNextRoute()) return
                     finish(fatal)
                     return
                 }
@@ -350,6 +507,11 @@ class TunnelService : VpnService() {
                 }
                 failures++
                 Engine.lastReason.value = getString(R.string.reason_start, attempt)
+                // A return to Lantern gets one attempt: nobody may be watching, and the VPN is off meanwhile.
+                if (!everUp && s.route == Route.LANTERN && autoQueue.isNotEmpty()) {
+                    stopCore()
+                    if (tryNextRoute()) return
+                }
                 if (s.route.usesPsiphon && (core as? CoreProcess)?.datastoreFailed == true) {
                     psiSlot++
                     Engine.log("Psiphon could not open its data folder: the next attempt uses a fresh one")
@@ -360,6 +522,7 @@ class TunnelService : VpnService() {
                     if (cycle >= 2) {
                         if (!everUp) {
                             stopCore()
+                            if (tryNextRoute()) return
                             finish(getString(R.string.connect_failed))
                             return
                         }
@@ -424,6 +587,7 @@ class TunnelService : VpnService() {
     private suspend fun startCore(s: Settings, port: Int, fresh: Boolean): Boolean {
         if (s.route == Route.WARP) return startWarp(s, port, fresh)
         if (s.route == Route.OPENRUNG) return startOpenRung(port)
+        if (s.route == Route.LANTERN) return startLantern(port)
         if (s.route == Route.AETHER_OPENRUNG) return startChainedOpenRung(s, port, fresh)
         if (s.route == Route.FIREFOX) {
             if (!fxChained) {
@@ -465,6 +629,48 @@ class TunnelService : VpnService() {
                 Engine.log("WARP: ready on port $port")
                 return true
             }
+            delay(300)
+        }
+        return false
+    }
+
+    /** Lantern on the app's SOCKS port. A saved server that fails is replaced once by the automatic one. */
+    private suspend fun startLantern(port: Int): Boolean {
+        withContext(Dispatchers.IO) { Leftovers.kill() }
+        fxFatal = null
+        // A request left over from an OpenRung session would end the monitor at once, again and again.
+        relocateRequested = false
+        if (!LanternCore(this).available) { fxFatal = getString(R.string.lantern_err_missing); return false }
+        val saved = LanternCore.savedServer(this)
+        if (runLantern(port, saved)) return true
+        // A new choice cut the attempt short: the next one reads it.
+        if (relocateRequested || saved == null || !currentCoroutineContext().isActive) return false
+        Engine.log("Lantern: the saved server did not connect, trying automatic")
+        stopCore()
+        return runLantern(port, null)
+    }
+
+    /** Ready once lancore reports "connected". */
+    private suspend fun runLantern(port: Int, server: String?): Boolean {
+        val c = LanternCore(this)
+        core = c
+        c.onUsedUp = {
+            mainHandler.post {
+                // Only while this core is still the one of a running session.
+                if (core === c && job?.isActive == true) autoSwitch(LanternAutoSwitch.targets(this))
+            }
+        }
+        try {
+            withContext(Dispatchers.IO) { c.start(port, server) }
+        } catch (e: Exception) {
+            Engine.log("Could not start the Lantern core: ${e.message}")
+            return false
+        }
+        // Longer than lancore's own 90 s limit, so that its error reaches the log.
+        val deadline = SystemClock.elapsedRealtime() + 120_000L
+        while (currentCoroutineContext().isActive && SystemClock.elapsedRealtime() < deadline) {
+            if (!c.alive || c.failure != null || relocateRequested) return false
+            if (c.ready && withContext(Dispatchers.IO) { portOpen(port) }) return true
             delay(300)
         }
         return false
@@ -702,11 +908,12 @@ class TunnelService : VpnService() {
         // link is noticed after about 2 x 12 s), at least 10 s between probes, and data that arrived
         // in the last 20 s counts as proof that the link is alive. The failure limit is its own setting.
         val fx = s.route.usesFirefox
-        // OpenRung moves to another relay by itself, so it gets the same patience as Firefox VPN.
-        val timeout = if (slow) 25_000 else if (fx || s.route.usesOpenRung) 12_000 else 8_000
+        // OpenRung and Lantern move to another server by themselves, so they get the same patience as Firefox VPN.
+        val selfHealing = s.route.usesOpenRung || s.route.usesLantern
+        val timeout = if (slow) 25_000 else if (fx || selfHealing) 12_000 else 8_000
         val limit = if (slow) maxOf(s.pingLimit(), 5) else s.pingLimit()
-        val ticks = (if (slow) maxOf(s.pingEverySec(), 8) else if (fx || s.route.usesOpenRung) maxOf(s.pingEverySec(), 10) else s.pingEverySec()) * 2
-        val aliveWindowMs = if (slow || fx || s.route.usesOpenRung) 20_000L else 0L
+        val ticks = (if (slow) maxOf(s.pingEverySec(), 8) else if (fx || selfHealing) maxOf(s.pingEverySec(), 10) else s.pingEverySec()) * 2
+        val aliveWindowMs = if (slow || fx || selfHealing) 20_000L else 0L
         var fails = 0
         while (currentCoroutineContext().isActive) {
             if (rescanRequested || networkChanged || relocateRequested) return
@@ -888,7 +1095,7 @@ class TunnelService : VpnService() {
         // so the TUN keeps real resolver addresses and no fake-address mode is needed.
         val useSb = s.tunEngine == "singbox" && SingBox.available
         if (s.tunEngine == "singbox" && !useSb) Engine.log("sing-box library is not in this build, using hev-socks5-tunnel")
-        val remoteDns = !useSb && (s.route.slow || s.route.usesFirefox || s.route.usesWarp || s.route.usesOpenRung || s.tunEngine == "hev-tcp")
+        val remoteDns = !useSb && (s.route.slow || s.route.usesFirefox || s.route.usesWarp || s.route.usesOpenRung || s.route.usesLantern || s.tunEngine == "hev-tcp")
         val v6 = s.ipVersion != "4" && !s.route.slow && !remoteDns
         if (v6) {
             b.addAddress("fc00::1", 128)
@@ -1239,6 +1446,9 @@ class TunnelService : VpnService() {
         const val ACTION_PAUSE = "app.vpn8.PAUSE"
         const val ACTION_RESUME = "app.vpn8.RESUME"
         const val ACTION_RELOCATE = "app.vpn8.RELOCATE"
+        const val ACTION_LANTERN_SELECT = "app.vpn8.LANTERN_SELECT"
+        private const val ACTION_SWITCH = "app.vpn8.SWITCH_ROUTE"
+        private const val EXTRA_ROUTE = "route"
         private const val SLOW_BPS = 150_000L // below ~150 KB/s the link is treated as unusable
 
         fun pause(ctx: Context) {
@@ -1255,6 +1465,17 @@ class TunnelService : VpnService() {
 
         fun relocate(ctx: Context) {
             ctx.startService(Intent(ctx, TunnelService::class.java).setAction(ACTION_RELOCATE))
+        }
+
+        fun selectLantern(ctx: Context) {
+            ctx.startService(Intent(ctx, TunnelService::class.java).setAction(ACTION_LANTERN_SELECT))
+        }
+
+        fun switchIntent(ctx: Context, route: Route): Intent =
+            Intent(ctx, TunnelService::class.java).setAction(ACTION_SWITCH).putExtra(EXTRA_ROUTE, route.name)
+
+        fun switchTo(ctx: Context, route: Route) {
+            ctx.startForegroundService(switchIntent(ctx, route))
         }
 
         fun start(ctx: Context) {

@@ -48,7 +48,10 @@ class VpnWidgetSmall : AppWidgetProvider() {
             val email = Engine.fxAccount.value
             val left = Engine.fxLeft.value
             val fx = if (email != null && left != null) FxSummary(email, left) else FxUsage.summary(ctx)
-            val detail = if (s.route.usesFirefox && fx != null) {
+            val lantern = if (s.route == Route.LANTERN) lanternWidgetLine(ctx, phase == Phase.CONNECTED) else null
+            val detail = if (lantern != null) {
+                lantern
+            } else if (s.route.usesFirefox && fx != null) {
                 FxUsage.shortName(fx.email) + " \u00b7 " + ctx.getString(R.string.fx_data_left, fx.leftText)
             } else {
                 s.activeLabel()

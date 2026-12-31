@@ -92,6 +92,9 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     // sing-box (libbox), built by the "libbox" job of the GitHub workflow into app/libs/libbox.aar.
     implementation(files("libs/libbox.aar"))
+    // QR code scanner for adding a V2Ray proxy or subscription.
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     // JVM unit tests (./gradlew :app:testDebugUnitTest). org.json: Android's own copy is a stub in local JVM tests.
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

@@ -141,7 +141,7 @@ fun AboutScreen(back: () -> Unit) {
             AppCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     InfoRow(stringResource(R.string.app_version), BuildConfig.VERSION_NAME)
-                    InfoRow(stringResource(R.string.core_version), "2.5.0")
+                    InfoRow(stringResource(R.string.core_version), "$AETHER_250 / $AETHER_288")
                     InfoRow(stringResource(R.string.core_version_fx), "1.0.22")
                     InfoRow(stringResource(R.string.tunnel_version), "2.19.0")
                 }
@@ -170,7 +170,7 @@ fun AboutScreen(back: () -> Unit) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.license_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.primary)
                     Text(stringResource(R.string.license_text), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-                    Text("github.com/CluvexStudio/Aether\ngithub.com/clubapp8/ClubWizard\ngithub.com/heiher/hev-socks5-tunnel\ngithub.com/getlantern/radiance\ngithub.com/openrung/openrung", fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = c.onSurfaceVariant)
+                    Text("github.com/CluvexStudio/Aether\ngithub.com/clubapp8/8_Aether\ngithub.com/clubapp8/ClubWizard\ngithub.com/heiher/hev-socks5-tunnel\ngithub.com/getlantern/radiance\ngithub.com/openrung/openrung", fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = c.onSurfaceVariant)
                     Text(stringResource(R.string.fx_credit_text), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                     Text("mozilla.org", fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = c.primary, modifier = Modifier.clickable { uri.openUri(MOZILLA_URL) })
                 }

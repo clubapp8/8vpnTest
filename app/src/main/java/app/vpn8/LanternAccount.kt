@@ -1,7 +1,6 @@
 package app.vpn8
 
 import android.content.Context
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -29,60 +28,61 @@ data class LanternAccountState(
  * here so that closing the Settings section does not lose a result.
  */
 object LanternAccount {
-    val state = MutableStateFlow(LanternAccountState())
+    private fun prefs(ctx: Context, profile: LanternProfile) = ctx.getSharedPreferences(profile.store, Context.MODE_PRIVATE)
 
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences("lantern", Context.MODE_PRIVATE)
-
-    private fun savedUser(ctx: Context): LanternUser = prefs(ctx).let {
+    private fun savedUser(ctx: Context, profile: LanternProfile): LanternUser = prefs(ctx, profile).let {
         LanternUser(
             it.getString("account_email", null)?.ifEmpty { null },
             it.getBoolean("account_pro", false), it.getLong("account_expires", 0L),
         )
     }
 
-    fun load(ctx: Context) {
-        if (!state.value.busy) state.value = state.value.copy(user = savedUser(ctx))
+    fun load(ctx: Context, profile: LanternProfile) {
+        val state = profile.account
+        if (!state.value.busy) state.value = state.value.copy(user = savedUser(ctx, profile))
     }
 
-    fun refresh(ctx: Context) = run(ctx, "account", null)
+    fun refresh(ctx: Context, profile: LanternProfile) = run(ctx, profile, "account", null)
 
     /** [removeDevice] = the ID of a device to unlink first. The password is only written to stdin. */
-    fun login(ctx: Context, email: String, password: String, removeDevice: String? = null) =
-        run(ctx, "login", JSONObject().put("email", email).put("password", password).putOpt("remove_device", removeDevice))
+    fun login(ctx: Context, profile: LanternProfile, email: String, password: String, removeDevice: String? = null) =
+        run(ctx, profile, "login", JSONObject().put("email", email).put("password", password).putOpt("remove_device", removeDevice))
 
-    fun logout(ctx: Context) = run(ctx, "logout", null)
+    fun logout(ctx: Context, profile: LanternProfile) = run(ctx, profile, "logout", null)
 
     /**
      * Deletes lancore's data folder (anonymous user and device ID); the next run of lancore creates new
      * ones. Only while disconnected and signed out: deleting does not unlink the device on the server.
      */
     @Synchronized
-    fun recreate(context: Context) {
+    fun recreate(context: Context, profile: LanternProfile) {
         val ctx = context.applicationContext
-        if (state.value.busy || savedUser(ctx).email != null || LanternCore.savedQuota(ctx)?.usedUp == true) return
-        state.value = LanternAccountState(savedUser(ctx), busy = true)
+        val state = profile.account
+        if (state.value.busy || savedUser(ctx, profile).email != null) return
+        state.value = LanternAccountState(savedUser(ctx, profile), busy = true)
         thread(isDaemon = true, name = "lantern-recreate") {
-            val ok = runCatching { File(ctx.filesDir, "lantern").deleteRecursively() }.getOrDefault(false)
+            val ok = runCatching { File(ctx.filesDir, profile.store).deleteRecursively() }.getOrDefault(false)
             if (ok) {
-                prefs(ctx).edit().remove("account_email").remove("account_pro").remove("account_expires").apply()
-                LanternCore.forgetAccountData(ctx)
+                prefs(ctx, profile).edit().remove("account_email").remove("account_pro").remove("account_expires").apply()
+                LanternCore.forgetAccountData(ctx, profile)
             }
             Engine.log(if (ok) "Lantern account: data deleted" else "Lantern account: could not delete data")
-            state.value = LanternAccountState(savedUser(ctx), failed = !ok)
+            state.value = LanternAccountState(savedUser(ctx, profile), failed = !ok)
         }
     }
 
     @Synchronized
-    private fun run(context: Context, command: String, input: JSONObject?) {
+    private fun run(context: Context, profile: LanternProfile, command: String, input: JSONObject?) {
+        val state = profile.account
         if (state.value.busy) return
         val ctx = context.applicationContext
-        state.value = LanternAccountState(savedUser(ctx), busy = true)
+        state.value = LanternAccountState(savedUser(ctx, profile), busy = true)
         thread(isDaemon = true, name = "lantern-account") {
             var answered = false
             var error = ""
             var devices = emptyList<LanternDevice>()
             try {
-                val dir = File(ctx.filesDir, "lantern").apply { mkdirs() }
+                val dir = File(ctx.filesDir, profile.store).apply { mkdirs() }
                 val lib = File(ctx.applicationInfo.nativeLibraryDir, "liblantern.so")
                 val p = ProcessBuilder(lib.path, command, "-data-dir", dir.path).directory(dir).redirectErrorStream(true).apply {
                     environment()["HOME"] = dir.path
@@ -99,7 +99,7 @@ object LanternAccount {
                     val e = runCatching { JSONObject(line) }.getOrNull() ?: return@forEachLine
                     when (e.optString("event")) {
                         "account" -> {
-                            store(ctx, command, e)
+                            store(ctx, profile, command, e)
                             answered = true
                         }
                         "device_limit" -> {
@@ -116,17 +116,17 @@ object LanternAccount {
                 error = e.message.orEmpty()
             }
             if (error.isNotEmpty()) Engine.log("Lantern account: $error")
-            state.value = LanternAccountState(savedUser(ctx), failed = !answered, error = error, devices = devices)
+            state.value = LanternAccountState(savedUser(ctx, profile), failed = !answered, error = error, devices = devices)
         }
     }
 
-    private fun store(ctx: Context, command: String, e: JSONObject) {
-        val old = savedUser(ctx)
+    private fun store(ctx: Context, profile: LanternProfile, command: String, e: JSONObject) {
+        val old = savedUser(ctx, profile)
         val email = if (e.optBoolean("logged_in")) e.optString("email") else ""
         val pro = e.optBoolean("pro")
-        prefs(ctx).edit().putString("account_email", email).putBoolean("account_pro", pro)
+        prefs(ctx, profile).edit().putString("account_email", email).putBoolean("account_pro", pro)
             .putLong("account_expires", e.optLong("expires_at")).apply()
         // The allowance and the server list belong to the account and its plan.
-        if (command != "account" || email != old.email.orEmpty() || pro != old.pro) LanternCore.forgetAccountData(ctx)
+        if (command != "account" || email != old.email.orEmpty() || pro != old.pro) LanternCore.forgetAccountData(ctx, profile)
     }
 }

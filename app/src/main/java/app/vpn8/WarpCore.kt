@@ -53,6 +53,9 @@ object WarpStore {
         registered.value = file(appCtx).isFile
     }
 
+    /** Reads the options again, after a backup wrote them. */
+    fun reload() = load()
+
     /** Reads the saved options; a missing or unknown value gives the default. */
     private fun load() {
         endpoint.value = prefs.getString("endpoint", "") ?: ""

@@ -14,9 +14,9 @@ import java.util.Date
 
 /** The account part of the Lantern section of Settings. [idle] = disconnected. */
 @Composable
-fun LanternAccountPanel(idle: Boolean) {
+fun LanternAccountPanel(idle: Boolean, profile: LanternProfile) {
     val ctx = LocalContext.current
-    val st by LanternAccount.state.collectAsStateWithLifecycle()
+    val st by profile.account.collectAsStateWithLifecycle()
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmLogout by remember { mutableStateOf(false) }
@@ -25,7 +25,7 @@ fun LanternAccountPanel(idle: Boolean) {
     val enabled = idle && available && !st.busy
     val signedIn = st.user.email
 
-    LaunchedEffect(Unit) { LanternAccount.load(ctx) }
+    LaunchedEffect(Unit) { LanternAccount.load(ctx, profile) }
     // The password is not kept once it has been accepted.
     LaunchedEffect(signedIn) {
         if (signedIn != null) password = ""
@@ -42,11 +42,11 @@ fun LanternAccountPanel(idle: Boolean) {
                     DateFormat.getDateInstance().format(Date(st.user.expiresAt * 1000L)),
                 )
             )
-            TextButton(enabled = enabled, onClick = { LanternAccount.refresh(ctx) }) {
+            TextButton(enabled = enabled, onClick = { LanternAccount.refresh(ctx, profile) }) {
                 Text(stringResource(R.string.lantern_account_refresh))
             }
             TextButton(enabled = enabled, onClick = {
-                if (confirmLogout) LanternAccount.logout(ctx) else confirmLogout = true
+                if (confirmLogout) LanternAccount.logout(ctx, profile) else confirmLogout = true
             }) { Text(stringResource(if (confirmLogout) R.string.lantern_sign_out_confirm else R.string.lantern_sign_out)) }
         } else {
             Hint(stringResource(R.string.lantern_account_hint))
@@ -61,7 +61,7 @@ fun LanternAccountPanel(idle: Boolean) {
             val filled = email.isNotBlank() && password.isNotEmpty()
             TextButton(enabled = enabled && filled, onClick = {
                 remove = null
-                LanternAccount.login(ctx, email.trim(), password)
+                LanternAccount.login(ctx, profile, email.trim(), password)
             }) { Text(stringResource(R.string.lantern_sign_in)) }
 
             if (st.devices.isNotEmpty()) {
@@ -72,7 +72,7 @@ fun LanternAccountPanel(idle: Boolean) {
                 remove?.let { d ->
                     TextButton(enabled = enabled && filled, onClick = {
                         remove = null
-                        LanternAccount.login(ctx, email.trim(), password, d.id)
+                        LanternAccount.login(ctx, profile, email.trim(), password, d.id)
                     }) { Text(stringResource(R.string.lantern_device_remove, d.name.ifEmpty { d.id })) }
                 }
             }
@@ -88,20 +88,16 @@ fun LanternAccountPanel(idle: Boolean) {
 /**
  * Makes a new anonymous Lantern account, for Settings, to repair a broken one. Not shown while signed in:
  * that account has to be signed out first, so that its device is not left linked. [idle] = disconnected.
- * Disabled while the data is used up: this is not a way around the allowance.
  */
 @Composable
-fun LanternRecreateButton(idle: Boolean) {
+fun LanternRecreateButton(idle: Boolean, profile: LanternProfile) {
     val ctx = LocalContext.current
-    val st by LanternAccount.state.collectAsStateWithLifecycle()
+    val st by profile.account.collectAsStateWithLifecycle()
     var ask by remember { mutableStateOf(false) }
     val available = remember { File(ctx.applicationInfo.nativeLibraryDir, "liblantern.so").exists() }
-    val quota by LanternCore.allowance.collectAsStateWithLifecycle()
-    val usedUp = quota?.usedUp == true
-    val enabled = idle && available && !st.busy && !usedUp
+    val enabled = idle && available && !st.busy
 
-    LaunchedEffect(Unit) { LanternCore.loadQuota(ctx) }
-    LaunchedEffect(Unit) { LanternAccount.load(ctx) }
+    LaunchedEffect(Unit) { LanternAccount.load(ctx, profile) }
     if (st.user.email != null) return
 
     TextButton(enabled = enabled, onClick = { ask = true }) { Text(stringResource(R.string.lantern_recreate)) }
@@ -113,7 +109,7 @@ fun LanternRecreateButton(idle: Boolean) {
             confirmButton = {
                 TextButton(enabled = enabled, onClick = {
                     ask = false
-                    LanternAccount.recreate(ctx)
+                    LanternAccount.recreate(ctx, profile)
                 }) { Text(stringResource(R.string.confirm)) }
             },
             dismissButton = { TextButton(onClick = { ask = false }) { Text(stringResource(R.string.cancel)) } },

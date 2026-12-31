@@ -404,11 +404,14 @@ private fun handleChannel(state: FxBrowserState, raw: String) {
 //  A plain zip (the core's own backup, from another app) is still accepted when restoring.
 // ════════════════════════════════════════════════════════════════════════════════════════════
 
-object FxBackupCrypto {
-    private val MAGIC = "8VPNBK1".toByteArray(Charsets.US_ASCII)
-    private const val SALT = 16
-    private const val IV = 12
-    private const val ROUNDS = 200_000
+object FxBackupCrypto : BackupCrypto("8VPNBK1")
+
+/** Password lock shared by the backup files; [magic] tells the kinds apart. */
+open class BackupCrypto(magic: String) {
+    private val MAGIC = magic.toByteArray(Charsets.US_ASCII)
+    private val SALT = 16
+    private val IV = 12
+    private val ROUNDS = 200_000
 
     fun isEncrypted(b: ByteArray): Boolean =
         b.size > MAGIC.size + SALT + IV + 16 && b.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)

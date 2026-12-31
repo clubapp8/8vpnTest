@@ -30,7 +30,8 @@ object WarpAether {
             sniMode = mode, sniList = list, endpoint = ep, ipVersion = WarpStore.ipVersion.value,
             socksPort = port, socksShare = false, httpEnabled = false, httpShare = false,
             extraArgs = extra,
-            hvMode = "off"
+            hvMode = "off",
+            aetherVer = AETHER_250 // the WARP tab stays on the base core
         )
     }
 

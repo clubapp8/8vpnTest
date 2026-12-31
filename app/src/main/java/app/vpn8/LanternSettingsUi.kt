@@ -11,11 +11,11 @@ import androidx.compose.ui.res.stringResource
  * starts, so [onChanged] is called after a change to start it again.
  */
 @Composable
-fun LanternPanel(enabled: Boolean, onChanged: () -> Unit) {
+fun LanternPanel(profile: LanternProfile, enabled: Boolean, onChanged: () -> Unit) {
     val ctx = LocalContext.current
-    var smart by remember { mutableStateOf(LanternCore.smartRouting(ctx)) }
-    var skipDirect by remember { mutableStateOf(LanternCore.skipDirect(ctx)) }
-    var adBlock by remember { mutableStateOf(LanternCore.adBlock(ctx)) }
+    var smart by remember { mutableStateOf(LanternCore.smartRouting(ctx, profile)) }
+    var skipDirect by remember { mutableStateOf(LanternCore.skipDirect(ctx, profile)) }
+    var adBlock by remember { mutableStateOf(LanternCore.adBlock(ctx, profile)) }
     // Rebuilds the auto-switch rows after a reset.
     var resets by remember { mutableStateOf(0) }
 
@@ -26,7 +26,7 @@ fun LanternPanel(enabled: Boolean, onChanged: () -> Unit) {
         ) {
             if (it != smart) {
                 smart = it
-                LanternCore.setSmartRouting(ctx, it)
+                LanternCore.setSmartRouting(ctx, it, profile)
                 onChanged()
             }
         }
@@ -38,7 +38,7 @@ fun LanternPanel(enabled: Boolean, onChanged: () -> Unit) {
         SwitchRow(stringResource(R.string.lantern_skip_direct), skipDirect) {
             if (enabled) {
                 skipDirect = it
-                LanternCore.setSkipDirect(ctx, it)
+                LanternCore.setSkipDirect(ctx, it, profile)
                 onChanged()
             }
         }
@@ -48,18 +48,19 @@ fun LanternPanel(enabled: Boolean, onChanged: () -> Unit) {
     SwitchRow(stringResource(R.string.lantern_ad_block), adBlock) {
         if (enabled) {
             adBlock = it
-            LanternCore.setAdBlock(ctx, it)
+            LanternCore.setAdBlock(ctx, it, profile)
             onChanged()
         }
     }
     Hint(stringResource(R.string.lantern_ad_block_hint))
 
-    key(resets) { LanternAutoSwitchRows() }
+    // Switching routes by itself is only for the Lantern route, not for the helper.
+    if (profile == LanternProfile.MAIN) key(resets) { LanternAutoSwitchRows() }
 
     TextButton(enabled = enabled, onClick = {
         val changed = smart || skipDirect || adBlock
-        LanternCore.resetSettings(ctx)
-        LanternAutoSwitch.reset(ctx)
+        LanternCore.resetSettings(ctx, profile)
+        if (profile == LanternProfile.MAIN) LanternAutoSwitch.reset(ctx)
         resets++
         smart = false
         skipDirect = false

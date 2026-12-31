@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name" translatable="false">8 VPN</string>
     <string name="core_aether" translatable="false">Aether</string>
-    <string name="aether_v250" translatable="false">Aether 2.5.0</string>
     <string name="core_psiphon" translatable="false">Psiphon</string>
     <string name="core_tor" translatable="false">Tor</string>
 
@@ -449,6 +448,27 @@
     <string name="lantern_routing_smart">Smart routing</string>
     <string name="lantern_routing_full_hint">All traffic goes through Lantern.</string>
     <string name="lantern_routing_smart_hint">Lantern’s rules decide: some sites connect directly and see your real IP address.</string>
+    <string name="lantern_tab_handshake">Handshake</string>
+    <string name="lantern_handshake_hint">Used only when Lantern helps Aether 2 with the handshake. It has its own account, location and settings, apart from the Lantern route.</string>
+    <string name="helper_stop_after">Stop the helper after connecting</string>
+    <string name="helper_stop_after_hint">Saves battery and memory. The helper starts again if the connection has to be made anew.</string>
+    <string name="v2_proxies">Proxies</string>
+    <string name="v2_all">All</string>
+    <string name="v2_manual">Manual</string>
+    <string name="v2_share">Share</string>
+    <string name="v2_copy">Copy</string>
+    <string name="v2_edit">Edit</string>
+    <string name="v2_delete">Delete</string>
+    <string name="v2_update">Update</string>
+    <string name="v2_test_one">Delay test</string>
+    <string name="v2_save">Save</string>
+    <string name="v2_name">Name</string>
+    <string name="v2_link">Link</string>
+    <string name="v2_copied">Copied</string>
+    <string name="v2_edit_copy_hint">This proxy is from a subscription, so the change is saved as a manual copy.</string>
+    <string name="v2_subs">Subscriptions</string>
+    <string name="v2_sub_add">Add subscription</string>
+    <string name="v2_sub_delete_ask">Delete this subscription and its proxies?</string>
     <string name="lantern_account">Account</string>
     <string name="lantern_account_hint">Sign in with your own Lantern account to use its plan. Email and password only; Google and Apple sign-in are not supported.</string>
     <string name="lantern_email">Email</string>
@@ -489,4 +509,66 @@
     <string name="helper_title">Handshake helper</string>
     <string name="helper_off">Off</string>
     <string name="helper_hint">The helper is used for the handshake only; traffic then goes direct, and the exit stays in the helper\'s country. Uses HTTP/3 and IPv4. Experimental.</string>
+    <string name="helper_tor_hint">Tor is slow and its exit country is random, so the handshake often fails. Try another helper if it does.</string>
+    <string name="v2_title">V2Ray proxies</string>
+    <string name="v2_add">Proxy links or subscription address</string>
+    <string name="v2_add_btn">Add</string>
+    <string name="v2_paste">Add from clipboard</string>
+    <string name="v2_loading">Loading…</string>
+    <string name="v2_auto">Automatic</string>
+    <string name="v2_auto_hint">Uses the proxy with the lowest delay</string>
+    <string name="v2_row">Proxies (%1$d) · %2$s</string>
+    <string name="v2_sub_count">%1$d proxies</string>
+    <string name="v2_failed">Could not load the subscription</string>
+    <string name="v2_nothing">No usable proxy in this text</string>
+    <string name="v2_err_empty">Add a V2Ray proxy or subscription first</string>
+    <string name="v2_err_missing">The sing-box core is not in this build</string>
+    <string name="core_v2ray" translatable="false">V2Ray</string>
+    <string name="v2_hint">Connects with your own V2Ray proxies or subscriptions.</string>
+    <string name="v2_menu">Menu</string>
+    <string name="v2_update_all">Update subscriptions</string>
+    <string name="v2_updated">%1$d of %2$d subscriptions updated</string>
+    <string name="v2_scan">Scan QR</string>
+    <string name="v2_test">Ping test</string>
+    <string name="v2_test_stop">Stop test</string>
+    <string name="v2_testing">Testing %1$d / %2$d</string>
+    <string name="v2_sort">Sort by delay</string>
+    <string name="v2_remove_failed">Remove failed</string>
+    <string name="v2_remove_dup">Remove duplicates</string>
+    <string name="v2_remove_all">Delete all</string>
+    <string name="v2_remove_all_ask">Delete all proxies and subscriptions?</string>
+    <string name="v2_removed">%1$d removed</string>
+    <string name="v2_yes">Delete</string>
+    <string name="v2_no">Cancel</string>
+    <string name="v2_no_subs">No subscription added yet</string>
+    <string name="v2_failed_mark">failed</string>
+    <string name="app_backup_save">Back up</string>
+    <string name="app_backup_restore">Restore</string>
+    <string name="app_backup_pass_title">Backup password</string>
+    <string name="app_backup_pass_rule">Choose at least one part. Password: at least 6 characters; without it the file cannot be opened.</string>
+    <string name="app_backup_pass">Password</string>
+    <string name="app_backup_pass2">Password again</string>
+    <string name="app_backup_go">Continue</string>
+    <string name="app_backup_cancel">Cancel</string>
+    <string name="app_backup_ask">Restore backup?</string>
+    <string name="app_backup_text">Choose what to restore. Settings are replaced; V2Ray proxies are merged with yours.</string>
+    <string name="app_backup_saved">Backup saved</string>
+    <string name="app_backup_failed">Could not save or read the file</string>
+    <string name="app_backup_wrong">Wrong password, or not a settings backup</string>
+    <string name="app_backup_short_save">Back up</string>
+    <string name="app_backup_short_restore">Restore</string>
+    <string name="app_backup_wait">Preparing…</string>
+    <string name="app_backup_fx_failed">Firefox accounts could not be processed</string>
+    <string name="app_backup_v2_done">V2Ray restored</string>
+    <string name="app_backup_v2_failed">V2Ray could not be restored</string>
+    <string name="sec_backup">Backup</string>
+    <string name="sec_backup_note">Tap back up, then tick Settings, Firefox, V2Ray or any of them together.</string>
+    <string name="app_backup_cfg_done">Settings restored</string>
+    <string name="app_backup_cfg_failed">Settings could not be restored</string>
+    <string name="app_backup_connected">Disconnect first to restore settings</string>
+    <string name="helper_no_transport">The handshake helper always uses HTTP/3. Turn it off to choose HTTP/2.</string>
+    <string name="share_toast_on">Sharing turned on</string>
+    <string name="share_toast_on_idle">Sharing turned on. It starts when you connect</string>
+    <string name="share_toast_off">Sharing turned off</string>
+    <string name="aether288_hint">Aether 2.8.8 does not support the handshake helper. It uses its own account, so the first connection may take longer.</string>
 </resources>

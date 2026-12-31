@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +89,7 @@ fun SettingsScreen(
     var open by rememberSaveable { mutableStateOf<String?>(jump.ifEmpty { null }) }
     fun toggle(id: String) { open = if (open == id) null else id }
     val idle = st.phase == Phase.IDLE
+    val backup = rememberAppBackup()
 
     Page(stringResource(R.string.settings), back, actions = {
         IconBtn(Ico.LOGS, openLogs)
@@ -179,13 +181,23 @@ fun SettingsScreen(
                     stringResource(R.string.sec_core), open == "core", { toggle("core") },
                     subtitle = s.activeLabel(warpEngine)
                 ) {
+                    // Aether core version, the same choice as on Home; locked while connected.
+                    Field(stringResource(R.string.core_version)) {
+                        Chips(listOf(AETHER_250 to "Aether $AETHER_250", AETHER_288 to "Aether $AETHER_288"), s.aetherVer, idle) { v -> up { it.copy(aetherVer = v) } }
+                        if (!idle) Hint(stringResource(R.string.locked_hint))
+                    }
+                    if (s.aetherVer == AETHER_288) Hint(stringResource(R.string.aether288_hint))
                     Field(stringResource(R.string.protocol)) {
                         Chips(Protocol.values().map { it to it.label }, s.protocol) { v -> up { it.copy(protocol = v) } }
                     }
-                    Field(stringResource(R.string.transport)) {
+                    // Handshake helper, locked while connected like on Home.
+                    if (s.helperPossible) HelperFields(s, idle, openFxAccount)
+                    if (s.helperActive) Text(stringResource(R.string.helper_no_transport), style = MaterialTheme.typography.bodySmall)
+                    // The helper always uses HTTP/3, so there is no transport to choose with it.
+                    if (!s.helperActive) Field(stringResource(R.string.transport)) {
                         Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier) { v -> up { it.copy(carrier = v) } }
                     }
-                    if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM) {
+                    if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.GOOL || s.protocol == Protocol.MIM) {
                         Field(stringResource(R.string.sni_mode)) {
                             Chips(
                                 listOf("auto" to stringResource(R.string.sni_auto), "base" to stringResource(R.string.sni_base), "custom" to stringResource(R.string.sni_custom)),
@@ -300,15 +312,28 @@ fun SettingsScreen(
             // ---- Lantern
             JumpTarget("lantern", jump) {
                 CollapsibleGroup(stringResource(R.string.core_lantern), open == "lantern", { toggle("lantern") }) {
-                    LanternAccountPanel(idle)
-                    LanternUsageBar()
-
-                    LanternPanel(enabled = st.phase != Phase.STOPPING) {
-                        // Another route that is running must not be restarted for this.
-                        if (!idle && s.route.usesLantern) TunnelService.relocate(ctx)
+                    // The Lantern route and the handshake helper are set up separately.
+                    var profile by rememberSaveable { mutableStateOf(LanternProfile.MAIN) }
+                    Segmented(
+                        listOf(LanternProfile.MAIN to "Lantern", LanternProfile.HANDSHAKE to stringResource(R.string.lantern_tab_handshake)),
+                        profile, true,
+                    ) { profile = it }
+                    // Everything below starts over when the tab changes, so nothing typed or read is carried across.
+                    key(profile) {
+                        val handshake = profile == LanternProfile.HANDSHAKE
+                        val inUse = if (handshake) s.helperActive && s.hvMode == "lantern" else s.route.usesLantern
+                        if (handshake) Hint(stringResource(R.string.lantern_handshake_hint))
+                        LanternAccountPanel(idle, profile)
+                        LanternUsageBar(profile)
+                        LanternLocationButton(enabled = st.phase != Phase.STOPPING, idle = idle, inPanel = true, profile = profile) {
+                            if (!idle && inUse) TunnelService.selectLantern(ctx)
+                        }
+                        LanternPanel(profile, enabled = st.phase != Phase.STOPPING) {
+                            // Another route that is running must not be restarted for this.
+                            if (!idle && inUse) TunnelService.relocate(ctx)
+                        }
+                        LanternRecreateButton(idle, profile)
                     }
-
-                    LanternRecreateButton(idle)
                 }
             }
 
@@ -405,6 +430,13 @@ fun SettingsScreen(
             }
 
             // ---- Advanced
+            // ---- Backup of Firefox accounts and V2Ray proxies
+            CollapsibleGroup(stringResource(R.string.sec_backup), open == "backup", { toggle("backup") }, subtitle = stringResource(R.string.settings) + "  ·  Firefox  ·  V2Ray") {
+                Hint(stringResource(R.string.sec_backup_note))
+                ActionRow(Ico.UP, stringResource(R.string.app_backup_save)) { backup.save() }
+                ActionRow(Ico.DOWN, stringResource(R.string.app_backup_restore)) { backup.restore() }
+            }
+
             CollapsibleGroup(stringResource(R.string.sec_advanced), open == "advanced", { toggle("advanced") }) {
                 Field(stringResource(R.string.perf_profile)) {
                     Chips(listOf("auto" to "Auto", "low" to "Low", "medium" to "Medium", "high" to "High"), s.perf) { v -> up { it.copy(perf = v) } }
@@ -441,6 +473,7 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     File(ctx.filesDir, "aether").deleteRecursively()
+                    File(ctx.filesDir, "aether288").deleteRecursively()
                     ctx.cacheDir.deleteRecursively()
                     confirmClear = false
                     Toast.makeText(ctx, R.string.cleared, Toast.LENGTH_SHORT).show()
@@ -517,7 +550,7 @@ fun AddrBox(ctx: Context, title: String, lines: List<Pair<String, String>>, stat
 fun ShareBox(s: Settings, phase: Phase) {
     val ctx = LocalContext.current
     val exitPort = ArgBuilder.exitPort(s)
-    val httpPortEff = if (s.route.usesFirefox || s.route.usesOpenRung || s.route.usesLantern) exitPort else s.httpPort
+    val httpPortEff = if (s.route.usesFirefox || s.route.usesOpenRung || s.route.usesLantern || s.route.usesV2ray) exitPort else s.httpPort
     val socksAll = Hosts.clean(s.socksHost) == "0.0.0.0"
     val httpAll = Hosts.clean(s.httpHost) == "0.0.0.0"
     val socksLocalOk = !s.socksShare || socksAll

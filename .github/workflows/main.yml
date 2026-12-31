@@ -15,6 +15,9 @@ on:
       aether_ref:
         description: "Aether tag, branch or full commit hash (must be the 2.5.0 source)"
         default: "v2.5.0"
+      aether288_ref:
+        description: "clubapp8/8_Aether tag, branch or commit (must be the 2.8.8 source)"
+        default: "main"
       fxcore_repo:
         description: "Firefox VPN core repository (ClubWizard)"
         default: "clubapp8/ClubWizard"
@@ -30,6 +33,8 @@ env:
   # Upstream refs. Change them here if you want other versions.
   AETHER_REPO: ${{ inputs.aether_repo || 'CluvexStudio/Aether' }}
   AETHER_REF: ${{ inputs.aether_ref || 'v2.5.0' }}
+  AETHER288_REPO: clubapp8/8_Aether
+  AETHER288_REF: ${{ inputs.aether288_ref || 'main' }}
   HEV_REF: 2.19.0
   SINGBOX_REF: ${{ inputs.singbox_ref || 'v1.13.21' }}
   FXCORE_REPO: ${{ inputs.fxcore_repo || 'clubapp8/ClubWizard' }}
@@ -59,6 +64,14 @@ jobs:
           repository: ${{ env.AETHER_REPO }}
           ref: ${{ env.AETHER_REF }}
           path: aether-src
+          persist-credentials: false
+
+      - name: Checkout Aether 2.8.8
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.AETHER288_REPO }}
+          ref: ${{ env.AETHER288_REF }}
+          path: aether288-src
           persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
@@ -105,6 +118,21 @@ jobs:
             echo "ERROR: aether still needs libc++_shared.so"; exit 1
           fi
 
+      - name: Build Aether 2.8.8 (Rust, with Tor)
+        working-directory: aether288-src/aether
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          grep -q '^version = "2.8.8"' Cargo.toml || { echo "ERROR: this is not Aether 2.8.8"; exit 1; }
+          under=$(echo "${{ matrix.target }}" | tr '-' '_')
+          export "BORING_BSSL_RUST_CPPLIB_${under}=static:-bundle=c++"
+          cargo ndk -t ${{ matrix.abi }} --platform 26 build --release --features tor
+          bin="target/${{ matrix.target }}/release/aether"
+          if readelf -d "$bin" | grep -q 'libc++_shared.so'; then
+            echo "ERROR: aether 2.8.8 still needs libc++_shared.so"; exit 1
+          fi
+
       - name: Build hev-socks5-tunnel (JNI library)
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
@@ -127,6 +155,7 @@ jobs:
           d="stage/jni/${{ matrix.abi }}"
           mkdir -p "$d"
           cp "aether-src/aether/target/${{ matrix.target }}/release/aether" "$d/libaether.so"
+          cp "aether288-src/aether/target/${{ matrix.target }}/release/aether" "$d/libaether288.so"
           cp stage/pt/psiphon-tunnel-core "$d/libpsiphon.so"
           cp stage/pt/lyrebird            "$d/liblyrebird.so"
           cp "hev/libs/${{ matrix.abi }}/libhev-socks5-tunnel.so" "$d/libhev-socks5-tunnel.so"
@@ -391,7 +420,8 @@ jobs:
         run: |
           version="${SINGBOX_REF#v}"
           flags="-X github.com/sagernet/sing-box/constant.Version=${version} -s -w -buildid= -checklinkname=0"
-          tags="with_utls,badlinkname,tfogo_checklinkname0"
+          # QUIC, WireGuard and gVisor are for the V2Ray handshake helper (Hysteria, TUIC, WireGuard).
+          tags="with_gvisor,with_quic,with_wireguard,with_utls,badlinkname,tfogo_checklinkname0"
           out="$GITHUB_WORKSPACE/stage/jni/${{ matrix.abi }}"
           mkdir -p "$out"
           CGO_ENABLED=1 GOOS=android GOARCH="$GOARCH_TARGET" GOARM="$GOARM_TARGET" \
@@ -604,7 +634,7 @@ jobs:
           find app/src/main/jniLibs -type f | sort
           missing=0
           for abi in arm64-v8a armeabi-v7a; do
-            for lib in libwarpcore.so libfxcore.so libopenrung.so libsingbox.so; do
+            for lib in libaether.so libaether288.so libwarpcore.so libfxcore.so libopenrung.so libsingbox.so; do
               if [ ! -f "app/src/main/jniLibs/$abi/$lib" ]; then
                 echo "::error::app/src/main/jniLibs/$abi/$lib is missing"
                 missing=1

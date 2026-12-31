@@ -74,9 +74,9 @@ object Socks {
     }
 
     /** Returns (milliseconds to first response byte, response text) or null on failure. */
-    fun httpGet(port: Int, host: String, path: String, timeoutMs: Int): Pair<Long, String>? = try {
+    fun httpGet(port: Int, host: String, path: String, timeoutMs: Int, proxyHost: String = LocalHost.host): Pair<Long, String>? = try {
         Socket().use { s ->
-            s.connect(InetSocketAddress(LocalHost.host, port), timeoutMs)
+            s.connect(InetSocketAddress(proxyHost, port), timeoutMs)
             s.soTimeout = timeoutMs
             val o = s.getOutputStream()
             val i = s.getInputStream()

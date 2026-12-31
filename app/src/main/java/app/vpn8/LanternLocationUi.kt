@@ -42,17 +42,20 @@ private var lanternChoiceVersion by mutableStateOf(0)
  * With [inPanel] it is a full-width row with a title, like the OpenRung row.
  */
 @Composable
-fun LanternLocationButton(enabled: Boolean, idle: Boolean, inPanel: Boolean = false, onChanged: () -> Unit) {
+fun LanternLocationButton(
+    enabled: Boolean, idle: Boolean, inPanel: Boolean = false, profile: LanternProfile = LanternProfile.MAIN,
+    onChanged: () -> Unit,
+) {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
-    val saved = remember(lanternChoiceVersion) { LanternCore.savedServer(ctx) }
-    val inUse by LanternCore.inUse.collectAsStateWithLifecycle()
+    val saved = remember(lanternChoiceVersion, profile) { LanternCore.savedServer(ctx, profile) }
+    val inUse by profile.inUse.collectAsStateWithLifecycle()
     val c = MaterialTheme.colorScheme
     // While running, show what is really in use: a failed choice is replaced by the automatic one.
     val live = inUse
     val auto = live?.auto ?: (saved == null)
-    val (cc, city) = live?.let { it.countryCode to it.city } ?: remember(saved) {
-        if (saved == null) "" to "" else LanternCore.savedPlace(ctx)
+    val (cc, city) = live?.let { it.countryCode to it.city } ?: remember(saved, profile) {
+        if (saved == null) "" to "" else LanternCore.savedPlace(ctx, profile)
     }
     val place = listOf(countryName(cc), city).filter { it.isNotEmpty() }.joinToString(" · ")
     val text = if (auto) listOf(stringResource(R.string.region_auto), place).filter { it.isNotEmpty() }.joinToString(" · ")
@@ -69,11 +72,11 @@ fun LanternLocationButton(enabled: Boolean, idle: Boolean, inPanel: Boolean = fa
             Icon8(Ico.CHEVRON, c.onSurfaceVariant, 20.dp, Modifier.rotate(-90f))
         }
     } else LocationPill(cc, text, enabled) { open = true }
-    if (open) LanternLocationScreen(saved, idle, onClose = { open = false }) { pick ->
+    if (open) LanternLocationScreen(profile, saved, idle, onClose = { open = false }) { pick ->
         open = false
         // Picking the saved server again still applies it when another one is in use.
         if (pick?.tag != saved || (live != null && live.auto != (pick == null))) {
-            LanternCore.choose(ctx, pick)
+            LanternCore.choose(ctx, pick, profile)
             lanternChoiceVersion++
             onChanged()
         }
@@ -107,16 +110,16 @@ fun LanternRoutingChips(enabled: Boolean, onChanged: () -> Unit) {
  * Shows the last known value while disconnected, and nothing when Lantern sends no cap.
  */
 @Composable
-fun LanternUsageBar() {
+fun LanternUsageBar(profile: LanternProfile = LanternProfile.MAIN) {
     val ctx = LocalContext.current
     // Read again every minute, so that a value disappears once its period has ended.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(profile) {
         while (true) {
-            LanternCore.loadQuota(ctx)
+            LanternCore.loadQuota(ctx, profile)
             delay(60_000L)
         }
     }
-    val quota by LanternCore.allowance.collectAsStateWithLifecycle()
+    val quota by profile.allowance.collectAsStateWithLifecycle()
     val q = quota ?: return
     val c = MaterialTheme.colorScheme
     val spent = q.exhausted || q.bytesLeft == 0L
@@ -180,11 +183,11 @@ private fun dataSize(bytes: Long): String =
     else String.format(Locale.US, "%.0f MB", bytes.coerceAtLeast(0L) / 1_048_576.0)
 
 @Composable
-private fun LanternLocationScreen(saved: String?, idle: Boolean, onClose: () -> Unit, onPick: (LanternLocation?) -> Unit) {
+private fun LanternLocationScreen(profile: LanternProfile, saved: String?, idle: Boolean, onClose: () -> Unit, onPick: (LanternLocation?) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val fresh by LanternCore.known.collectAsStateWithLifecycle()
-    val cached = remember { LanternCore.cached(ctx) }
+    val fresh by profile.known.collectAsStateWithLifecycle()
+    val cached = remember { LanternCore.cached(ctx, profile) }
     val servers = fresh ?: cached
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -198,7 +201,7 @@ private fun LanternLocationScreen(saved: String?, idle: Boolean, onClose: () -> 
         if (busy || !canLoad) return
         busy = true
         failed = false
-        failed = !withContext(Dispatchers.IO) { LanternCore.refresh(ctx) }
+        failed = !withContext(Dispatchers.IO) { LanternCore.refresh(ctx, profile) }
         busy = false
     }
     // While connected the running core is asked every time; it costs no network request.

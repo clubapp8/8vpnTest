@@ -17,14 +17,14 @@ class CoreProcess(private val ctx: Context) : CoreHandle {
     /** Psiphon could not open its database (a leftover helper still holds the lock). */
     @Volatile var datastoreFailed = false
 
-    fun start(allArgs: List<String>) {
+    fun start(allArgs: List<String>, ver: String = AETHER_250) {
         // NAME=value tokens in the extra arguments are environment variables, not flags.
         val envRe = Regex("^[A-Z][A-Z0-9_]*=.*")
         val args = allArgs.filterNot { envRe.matches(it) }
         val extraEnv = allArgs.filter { envRe.matches(it) }
         val nl = ctx.applicationInfo.nativeLibraryDir
-        val dir = File(ctx.filesDir, "aether").apply { mkdirs() }
-        val bin = File(nl, "libaether.so")
+        val dir = File(ctx.filesDir, ArgBuilder.coreDirName(ver)).apply { mkdirs() }
+        val bin = File(nl, if (ver == AETHER_288) "libaether288.so" else "libaether.so")
         val pb = ProcessBuilder(listOf(bin.path) + args)
             .directory(dir)
             .redirectErrorStream(true)
@@ -35,7 +35,7 @@ class CoreProcess(private val ctx: Context) : CoreHandle {
             for (kv in extraEnv) put(kv.substringBefore('='), kv.substringAfter('='))
             put("AETHER_TOR_PT", "obfs4=$nl/liblyrebird.so;webtunnel=$nl/liblyrebird.so")
         }
-        Engine.log("core: ${bin.name} (Aether 2.5.0)")
+        Engine.log("core: ${bin.name} (Aether $ver)")
         Engine.log("exec: aether ${args.joinToString(" ")}")
         val p = pb.start()
         proc = p
@@ -80,7 +80,7 @@ class CoreProcess(private val ctx: Context) : CoreHandle {
  * uid are visible and killable, and only ones running our own native libraries are matched.
  */
 object Leftovers {
-    private val names = listOf("libaether.so", "libpsiphon.so", "liblyrebird.so", "libfxcore.so", "libwarpcore.so", "libopenrung.so", "libsingbox.so", "liblantern.so")
+    private val names = listOf("libaether.so", "libaether288.so", "libpsiphon.so", "liblyrebird.so", "libfxcore.so", "libwarpcore.so", "libopenrung.so", "libsingbox.so", "liblantern.so")
 
     fun kill(): Int {
         val me = android.os.Process.myPid()

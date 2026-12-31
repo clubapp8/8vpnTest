@@ -21,7 +21,7 @@ interface CoreHandle {
 }
 
 /** Two cores run as one (Aether feeding the Firefox core): alive while both are, stopped together. */
-class ChainCore(private val first: CoreHandle, private val last: CoreHandle) : CoreHandle {
+class ChainCore(private val first: CoreHandle, val last: CoreHandle) : CoreHandle {
     override val alive: Boolean get() = first.alive && last.alive
     override fun stop(graceMs: Long) {
         last.stop(graceMs)

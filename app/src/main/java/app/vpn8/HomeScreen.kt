@@ -90,11 +90,11 @@ private fun fmtRate(b: Long): String = when {
 /** Core tabs of the home screen. */
 private enum class HomeTab(val family: Family) {
     AETHER(Family.AETHER), PSIPHON(Family.PSIPHON), TOR(Family.TOR),
-    FIREFOX(Family.FIREFOX), OPENRUNG(Family.OPENRUNG), LANTERN(Family.LANTERN), WARP(Family.WARP)
+    FIREFOX(Family.FIREFOX), OPENRUNG(Family.OPENRUNG), LANTERN(Family.LANTERN), WARP(Family.WARP), V2RAY(Family.V2RAY)
 }
 
-/** The version written under the Aether tab. */
-private val tabVersions = mapOf(HomeTab.AETHER to "v2.5.0")
+/** The version written under the Aether tab: the core that is picked. */
+private fun tabVersions(s: Settings) = mapOf(HomeTab.AETHER to "v${s.aetherVer}")
 
 private fun homeTab(family: Family): HomeTab = HomeTab.values().first { it.family == family }
 
@@ -203,8 +203,11 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             // "One address for everything" on / off; applied to a running connection without dropping it.
             IconBtn(Ico.BROADCAST, {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                up { it.copy(shareAll = !it.shareAll) }
+                val on = !s.shareAll
+                up { it.copy(shareAll = on) }
                 if (!idle) TunnelService.applyShare(ctx)
+                val msg = if (!on) R.string.share_toast_off else if (idle) R.string.share_toast_on_idle else R.string.share_toast_on
+                android.widget.Toast.makeText(ctx, ctx.getString(msg), android.widget.Toast.LENGTH_SHORT).show()
             }, active = s.shareAll)
             Spacer(Modifier.width(8.dp))
             IconBtn(Ico.LOGS, openLogs)
@@ -294,6 +297,21 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             }
         }
 
+        if (s.route.usesV2ray) {
+            Spacer(Modifier.height(10.dp))
+            var page by remember { mutableStateOf(false) }
+            var before by remember { mutableStateOf("") }
+            V2rayPill(enabled = st.phase != Phase.STOPPING) {
+                before = V2Store.load(ctx).selected
+                page = true
+            }
+            if (page) V2rayPage {
+                page = false
+                // Another choice while connected: start again with it.
+                if (!idle && V2Store.load(ctx).selected != before) TunnelService.relocate(ctx)
+            }
+        }
+
         if (s.route.usesLantern) {
             Spacer(Modifier.height(10.dp))
             LanternLocationButton(enabled = st.phase != Phase.STOPPING, idle = idle) {
@@ -318,7 +336,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
             AppCard {
                 Text(
                     stringResource(R.string.proxy_info, "127.0.0.1:${s.socksPort}") +
-                        if (s.httpActive) "   " + stringResource(R.string.http_info, "127.0.0.1:${if (s.route.usesFirefox || s.route.usesOpenRung || s.route.usesLantern) s.socksPort else s.httpPort}") else "",
+                        if (s.httpActive) "   " + stringResource(R.string.http_info, "127.0.0.1:${if (s.route.usesFirefox || s.route.usesOpenRung || s.route.usesLantern || s.route.usesV2ray) s.socksPort else s.httpPort}") else "",
                     modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace
                 )
             }
@@ -376,7 +394,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                         if (tab == HomeTab.FIREFOX && s.route.family != Family.FIREFOX) fxPeek = !fxPeek
                         else if (tab == currentTab) fxPeek = false
                     } else up {
-                        val route = if (it.route.family == fam) it.route else when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP; Family.OPENRUNG -> Route.OPENRUNG; Family.LANTERN -> Route.LANTERN }
+                        val route = if (it.route.family == fam) it.route else when (fam) { Family.AETHER -> Route.AETHER; Family.PSIPHON -> Route.PSIPHON_ONLY; Family.TOR -> Route.TOR_ONLY; Family.FIREFOX -> Route.FIREFOX; Family.WARP -> Route.WARP; Family.OPENRUNG -> Route.OPENRUNG; Family.LANTERN -> Route.LANTERN; Family.V2RAY -> Route.V2RAY }
                         it.copy(route = route)
                     }
                 }
@@ -388,15 +406,16 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                             HomeTab.TOR to stringResource(R.string.core_tor),
                             HomeTab.WARP to stringResource(R.string.core_warp)
                         ),
-                        selectedTab, idle, stillEnabled, tabVersions, pickTab
+                        selectedTab, idle, stillEnabled, tabVersions(s), pickTab
                     )
                     Segmented(
                         listOf(
                             HomeTab.FIREFOX to stringResource(R.string.core_firefox),
                             HomeTab.OPENRUNG to stringResource(R.string.core_openrung),
-                            HomeTab.LANTERN to stringResource(R.string.core_lantern)
+                            HomeTab.LANTERN to stringResource(R.string.core_lantern),
+                            HomeTab.V2RAY to stringResource(R.string.core_v2ray)
                         ),
-                        selectedTab, idle, stillEnabled, tabVersions, pickTab
+                        selectedTab, idle, stillEnabled, tabVersions(s), pickTab
                     )
                 }
                 // Collected here so the summary follows a change of the WARP choices at once.
@@ -416,7 +435,7 @@ fun HomeScreen(openSettings: () -> Unit, openLogs: () -> Unit, openFxAccount: ()
                 }
                 if (!idle) Hint(stringResource(R.string.locked_hint))
                 if (s.route.family == Family.AETHER) {
-                    Hint(stringResource(R.string.aether_version_line, stringResource(R.string.aether_v250)))
+                    Hint(stringResource(R.string.aether_version_line, "Aether ${s.aetherVer}"))
                 }
                 // Not on plain Aether (Route.AETHER): there the filter has no effect, so the switch is hidden. Same for Aether → OpenRung (the exit is the relay).
                 if (s.route.family == Family.AETHER && s.route != Route.AETHER && !s.route.usesOpenRung) ExitFilterQuick(s, idle)
@@ -473,6 +492,14 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
     var regionDialog by remember { mutableStateOf(false) }
     when (fam) {
         Family.AETHER -> {
+            // Core version, above SNI custom. Each version keeps its own account and caches.
+            Field(stringResource(R.string.core_version)) {
+                Chips(listOf(AETHER_250 to "Aether $AETHER_250", AETHER_288 to "Aether $AETHER_288"), s.aetherVer, enabled) { v -> up { it.copy(aetherVer = v) } }
+            }
+            if (s.aetherVer == AETHER_288) Hint(stringResource(R.string.aether288_hint))
+            // SNI custom, above Route: on = the MASQUE handshake uses the names below (default chatgpt.com).
+            // Gool is included: its outer hop is MASQUE.
+            if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.GOOL || s.protocol == Protocol.MIM) SniCustomQuick(s, enabled)
             Field(stringResource(R.string.route)) {
                 Chips(
                     listOf(Route.AETHER to "Aether", Route.AETHER_PSIPHON to "Aether → Psiphon", Route.AETHER_TOR to "Aether → Tor", Route.AETHER_FIREFOX to "Aether → Firefox", Route.AETHER_OPENRUNG to "Aether → OpenRung"),
@@ -496,9 +523,8 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
                 Chips(Protocol.values().map { it to it.label }, s.protocol, enabled) { v -> up { it.copy(protocol = v) } }
             }
             // Something that helps with the handshake.
-            if (s.helperPossible) HelperFields(s, enabled)
-            // SNI custom, right under Protocol: on = the MASQUE handshake uses the names below (default chatgpt.com).
-            if (s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM) SniCustomQuick(s, enabled)
+            if (s.helperPossible) HelperFields(s, enabled, openFxAccount)
+            if (s.helperActive) Text(stringResource(R.string.helper_no_transport), style = MaterialTheme.typography.bodySmall)
             if ((s.protocol == Protocol.MASQUE || s.protocol == Protocol.MIM || s.protocol == Protocol.GOOL) && !s.helperActive) {
                 Field(stringResource(R.string.transport)) {
                     Chips(listOf("h3" to "HTTP/3 (QUIC)", "h2" to "HTTP/2 (TCP)"), s.carrier, enabled) { v -> up { it.copy(carrier = v) } }
@@ -543,6 +569,12 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             }
             Text(stringResource(R.string.lantern_hint), style = MaterialTheme.typography.bodySmall)
         }
+        Family.V2RAY -> {
+            var page by remember { mutableStateOf(false) }
+            V2rayRow(enabled) { page = true }
+            if (page) V2rayPage { page = false }
+            Text(stringResource(R.string.v2_hint), style = MaterialTheme.typography.bodySmall)
+        }
         Family.WARP -> WarpQuickPanel(enabled) {
             SettingsJump.section = "warp"
             openSettings()
@@ -557,6 +589,7 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
         Family.OPENRUNG -> "openrung" to R.string.core_openrung
         Family.LANTERN -> "lantern" to R.string.core_lantern
         Family.WARP -> null
+        Family.V2RAY -> null
     }
     if (section != null) {
         val (id, name) = section
@@ -564,6 +597,8 @@ private fun FamilyPanel(fam: Family, s: Settings, enabled: Boolean, openFxAccoun
             SettingsJump.section = id
             openSettings()
         }
+        // Lantern account reset, right under "All Lantern settings"; it asks before doing anything.
+        if (fam == Family.LANTERN) LanternRecreateButton(enabled, LanternProfile.MAIN)
     }
     if (regionDialog) RegionDialog(s.psiphonRegion, onPick = { cc -> up { it.copy(psiphonRegion = cc) }; regionDialog = false }) { regionDialog = false }
 }
@@ -584,17 +619,36 @@ internal fun LocationPill(cc: String, text: String, enabled: Boolean, onClick: (
     }
 }
 
-/** --handshake-via of Aether: which helper, and where it is. */
+/** --handshake-via of Aether: which helper, and where it is (Home panel and Settings). */
 @Composable
-private fun HelperFields(s: Settings, enabled: Boolean) {
+internal fun HelperFields(s: Settings, enabled: Boolean, openFxAccount: () -> Unit) {
+    var v2Page by remember { mutableStateOf(false) }
     Field(stringResource(R.string.helper_title)) {
         Chips(
-            listOf("off" to stringResource(R.string.helper_off), "psiphon" to "Psiphon", "openrung" to "OpenRung", "lantern" to "Lantern"),
+            listOf("off" to stringResource(R.string.helper_off), "psiphon" to "Psiphon", "openrung" to "OpenRung", "lantern" to "Lantern", "tor" to "Tor", "firefox" to "Firefox", "v2ray" to "V2Ray"),
             s.hvMode, enabled
         ) { v -> up { it.copy(hvMode = v) } }
     }
+    if (v2Page) V2rayPage { v2Page = false }
     if (s.hvMode != "off") {
         HelperLocation(s, enabled, idle = enabled, inPanel = true) {}
+        // Tor needs its bridges and Firefox VPN its server and account.
+        if (s.hvMode == "v2ray") V2rayRow(enabled) { v2Page = true }
+        if (s.hvMode == "tor") {
+            TorBridgePanel(s, enabled)
+            Hint(stringResource(R.string.helper_tor_hint))
+        }
+        if (s.hvMode == "firefox") {
+            FxServerFields(s, enabled)
+            FxAccountRow(openFxAccount)
+        }
+        // Psiphon is run by Aether itself, so the app cannot stop it.
+        if (s.hvMode != "psiphon") {
+            SwitchRow(stringResource(R.string.helper_stop_after), s.hvStopAfter) { v ->
+                if (enabled) up { it.copy(hvStopAfter = v) }
+            }
+            Hint(stringResource(R.string.helper_stop_after_hint))
+        }
         Hint(stringResource(R.string.helper_hint))
     }
 }
@@ -604,7 +658,10 @@ private fun HelperFields(s: Settings, enabled: Boolean) {
 private fun HelperLocation(s: Settings, enabled: Boolean, idle: Boolean, inPanel: Boolean, onChanged: (String) -> Unit) {
     when (s.hvMode) {
         "openrung" -> OpenRungLocationButton(enabled = enabled, inPanel = inPanel) { onChanged("openrung") }
-        "lantern" -> LanternLocationButton(enabled = enabled, idle = idle, inPanel = inPanel) { onChanged("lantern") }
+        "lantern" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            LanternLocationButton(enabled = enabled, idle = idle, inPanel = inPanel, profile = LanternProfile.HANDSHAKE) { onChanged("lantern") }
+            LanternUsageBar(LanternProfile.HANDSHAKE)
+        }
         "psiphon" -> {
             var open by remember { mutableStateOf(false) }
             val name = PsiphonRegions.name(s.hvRegion, s.language)
